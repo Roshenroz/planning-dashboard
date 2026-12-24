@@ -127,7 +127,7 @@ const text=(k,l,r)=>({view:f=>`<div class="pre">${v(f[k])}</div>`,form:f=>`<div 
 const simple=ks=>g=>Object.fromEntries(ks.map(k=>[k,g(k)]));
 const T={
  status:['סטטוס',text('status','סטטוס, שורה לכל נושא',7)],
- budget:['תקציב',{view:budT,form:f=>`<div class="g2">${LINES.filter(l=>l!='גנטיקה').map((l,i)=>inp('p'+i,'תקציב: '+l,f.budget.plan[l]??'','inputmode="decimal"')).join('')}${inp('qb','אומדן קוואנטו: בנייה',f.budget.quanto['בנייה']??'','inputmode="decimal"')}${inp('qg','אומדן קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
+ budget:['תקציב',{view:budT,form:f=>`<div class="g2">${LINES.filter(l=>l!='גנטיקה').map((l,i)=>inp('p'+i,'תקציב: '+l+(i?'':' (כולל מע"מ)'),f.budget.plan[l]??'','inputmode="decimal"')).join('')}${inp('qb','אומדן קוואנטו: בנייה',f.budget.quanto['בנייה']??'','inputmode="decimal"')}${inp('qg','אומדן קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
   make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(LINES.filter(l=>l!='גנטיקה').map((l,i)=>[l,num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],
  pay:['תשלומים',{view:payT}],
  cons:['יועצים',{view:consT,row:consRow,form:f=>`<div id="rws">${f.cons.map(consRow).join('')}</div><button type="button" class="lnk" id="more">הוספת יועץ</button>`,make:(g,fm)=>({cons:rowsOf(fm,x=>x('role')||x('nm')?{role:x('role'),name:x('nm'),price:num(x('price')),state:x('state')}:null)})}],
