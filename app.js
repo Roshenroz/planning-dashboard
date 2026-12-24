@@ -26,17 +26,17 @@ let tt;function toast(t,e){$('toast').innerHTML=`<div class="msg ${e?'e':''}">${
 function home(){
  app.innerHTML=`<div class="tiles">${Object.entries(F).map(([k,[t,fn]])=>`<button class="tile" data-f="${k}"><b>${D.fams.filter(fn).length}</b>${t}</button>`).join('')}</div>
  <div class="pipe">${S.map((s,i)=>{const n=D.fams.filter(f=>f.stage===i).length;return `<button class="st ${n?'':'z'}" data-s="${i}"><b>${n}</b>${esc(s)}</button>`}).join('')}</div>
- ${suggBox()}<div class="bar"><input id="q" type="search" aria-label="חיפוש" placeholder="חיפוש: משפחה, יישוב, יועץ" value="${esc(st.q)}"><span class="cnt" id="cnt"></span><button class="lnk" id="clr">ניקוי הסינון</button><button class="btn g" id="add">הוספת משפחה</button></div>
+ <div class="bar"><input id="q" type="search" aria-label="חיפוש" placeholder="חיפוש: משפחה, יישוב, יועץ" value="${esc(st.q)}"><span class="cnt" id="cnt"></span><button class="lnk" id="clr">ניקוי הסינון</button><button class="btn g" id="add">הוספת משפחה</button></div>
  <div class="flt" role="group" aria-label="סינון">${FLT().map(([k,l,o])=>`<label>${l}<select data-fl="${k}">${[['','הכול'],...o].map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`).join('')}</div>
  <div id="addbox"></div><div class="list"><div class="hd"><span>משפחה</span><span>שלב</span><span>הצעד הבא</span><span>אצל מי</span><span>צפי יציאה לביצוע</span><span>עדכון אחרון</span></div><div id="rows"></div></div>${chk()}`;
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{st.f=b.dataset.f;list()});
  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{st.s=st.s===+b.dataset.s?null:+b.dataset.s;list()});
- $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={...ST0};$('q').value='';list()};app.querySelectorAll('[data-fl]').forEach(x=>x.onchange=()=>{st[x.dataset.fl]=x.dataset.fl=='s'?(x.value===''?null:+x.value):x.value;list()});$('add').onclick=addForm;list();wireSugg();
+ $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={...ST0};$('q').value='';list()};app.querySelectorAll('[data-fl]').forEach(x=>x.onchange=()=>{st[x.dataset.fl]=x.dataset.fl=='s'?(x.value===''?null:+x.value):x.value;list()});$('add').onclick=addForm;list();
 }
 function chk(){const p=D.pay;if(!p)return '';const nm=i=>esc(D.fams.find(f=>f.id==i)?.name||i),n=p.check.length+p.noproj.length;
  return payAge()+(n?`<details class="chk"><summary>לבדיקה באודו (${n})</summary><ul>${p.check.map(c=>`<li>${c.ids.map(nm).join(', ')}: חשבונית <bdi dir="ltr">${esc(c.no)}</bdi>, ${nis(c.total)}, לא משויכת לפרויקט</li>`).join('')}${p.noproj.map(i=>`<li>${nm(i)}: אין באודו פרויקט עם המספר ${esc(i)}</li>`).join('')}</ul></details>`:'')}
 const FLT=()=>[['s','שלב',S.map((x,i)=>[i,x])],['wait','אצל מי',WAIT.map(w=>[w,w])],['pro','איש מקצוע',[...new Set(D.fams.flatMap(f=>f.cons.map(c=>proN(c.name))).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he')).map(n=>[n,n])],
- ['exec','צפי יציאה לביצוע',[['3','עד 3 חודשים'],['6','עד חצי שנה'],['12','עד שנה'],['x','מעל שנה'],['no','לא נקבע']]],['mark','סימון',[['verify','שלב לאימות'],['late','באיחור'],['sugg','הצעות מהוואטסאפ']]]];
+ ['exec','צפי יציאה לביצוע',[['3','עד 3 חודשים'],['6','עד חצי שנה'],['12','עד שנה'],['x','מעל שנה'],['no','לא נקבע']]],['mark','סימון',[['verify','שלב לאימות'],['late','באיחור'],['sugg','מחכה לאישור']]]];
 const execM=f=>f.exec||fc(f)?.end.slice(0,7)||'';
 const MARK={verify:f=>f.verify,late:f=>late(f)>0,sugg:f=>suggs(f).length>0};
 function fits(f){const e=execM(f),lim=n=>addM(iso(),n).slice(0,7);
@@ -148,9 +148,12 @@ function schedM(f,g){const from=f.stage??0,s0=S[f.stage],dur={},sched={},began={
 const day1=(x,what)=>{if(x&&!/^\d{4}-(0[1-9]|1[0-2])(-\d\d)?$/.test(x))throw new Error(what+': תאריך לא תקין');return x};
 /* ---------- proposals from the WhatsApp groups (D.sugg): nothing changes until a person approves ---------- */
 const suggs=f=>(D.sugg||[]).filter(s=>D.fams.some(x=>x.id===s.fam)&&(!f||s.fam===f.id)), free=s=>s.key=='next'||s.key=='status';
-function suggBox(f){const l=suggs(f);if(!l.length)return '';
- return `<section class="sg"><h3>הצעות לעדכון מהוואטסאפ (${l.length})</h3>${l.map(s=>{const x=D.fams.find(y=>y.id===s.fam);
-  return `<div class="s" data-s1="${esc(s.id)}"><div class="tx">${f?'':`<b>${esc(x.name)}</b> · `}${s.key=='status'?'הוספה לסטטוס':NAMES[s.key]}${s.key=='status'?'':`<div class="sub">רשום היום: ${esc(show1(s.key,val(x,s.key)))}</div>`}
+/* its own screen, opened from the button in the header; the number there is what still waits */
+function approvals(){app.innerHTML=suggBox();wireSugg()}
+function badge(){const n=D?suggs().length:0,b=$('apr');b.disabled=!D;$('aprn').textContent=n||'';$('aprn').hidden=!n;b.setAttribute('aria-label',n?`דברים לאישור, ${n} פתוחים`:'דברים לאישור, אין פתוחים')}
+function suggBox(){const l=suggs().sort((a,b)=>a.fam===b.fam?a.at.localeCompare(b.at):D.fams.find(x=>x.id===a.fam).name.localeCompare(D.fams.find(x=>x.id===b.fam).name,'he'));if(!l.length)return '<section class="sg"><h2>דברים לאישור</h2><p>אין כרגע דברים שמחכים לאישור.</p></section>';
+ return `<section class="sg"><h2>דברים לאישור</h2><p class="sub">הצעות לעדכון מתוך קבוצות הוואטסאפ. הנתונים משתנים רק אחרי אישור.</p>${l.map(s=>{const x=D.fams.find(y=>y.id===s.fam);
+  return `<div class="s" data-s1="${esc(s.id)}"><div class="tx"><a href="#${esc(x.id)}"><b>${esc(x.name)}</b></a> · ${s.key=='status'?'הוספה לסטטוס':NAMES[s.key]}${s.key=='status'?'':`<div class="sub">רשום היום: ${esc(show1(s.key,val(x,s.key)))}</div>`}
   ${free(s)?`<input aria-label="${NAMES[s.key]}, הצעה" value="${esc(s.new)}">`:`<div class="nw">${esc(show1(s.key,s.new))}</div>`}<div class="sub">${esc(s.by)}, ${dm(s.at)} ${hm(dt(s.at))}: "${esc(s.quote)}"</div></div>
   <div class="ac"><button class="btn" data-ok>אישור</button><button class="btn g" data-no>דחייה</button></div></div>`}).join('')}</section>`}
 function wireSugg(){app.querySelectorAll('[data-s1]').forEach(el=>{const s=D.sugg.find(x=>x.id===el.dataset.s1),f=D.fams.find(x=>x.id===s.fam),i=el.querySelector('input');
@@ -209,7 +212,7 @@ function fam(f){
  <div class="steps">${S.map((s,i)=>`<div class="${cls(f,i)}">${esc(s)}${i===f.stage&&f.verify?' (לאימות)':''}</div>`).join('')}</div>
  ${f.stage==null?`<p><span class="tag">${esc(f.track||'שלב לאימות')}</span> הפרויקט נמצא בהליך שלא מופיע בשבעת השלבים.</p>`:''}
  <div id="nowbox"><div class="now"><div><span>הצעד הבא</span>${esc(f.next)||'חסר'}</div><div><span>אצל מי</span>${esc(f.wait)||'חסר'}</div>${soon(f)?`<div><span>פגישה</span>${meet(f)}</div>`:''}<div><span>צפי יציאה לביצוע</span>${execT(f)}</div><button class="btn" id="ednow">עדכון שלב וצעד הבא</button></div></div>
- ${suggBox(f)}<div class="tabs" role="tablist">${Object.entries(T).map(([k,[t]])=>`<button role="tab" data-t="${k}">${t}</button>`).join('')}</div><div class="pan" id="pan" role="tabpanel"></div>`;
+ <div class="tabs" role="tablist">${Object.entries(T).map(([k,[t]])=>`<button role="tab" data-t="${k}">${t}</button>`).join('')}</div><div class="pan" id="pan" role="tabpanel"></div>`;
  $('ednow').onclick=()=>{if(!leave())return;show();editing=true;
   $('nowbox').innerHTML=`<form class="box" id="ed"><div class="g2">${sel('stage','שלב',[...S.map((s,i)=>[i,s]),['','הליך אחר']],f.stage??'')}${inp('track','שם ההליך, אם זה הליך אחר',f.track)}${inp('next','הצעד הבא',f.next)}${sel('wait','אצל מי',['',...WAIT],f.wait)}${inp('meet','פגישה',f.meet,'type="datetime-local"')}<label style="align-self:end"><input type="checkbox" name="ok" ${f.verify?'':'checked'}>השלב נכון ואומת</label></div>${acts()}</form>`;
   wire(re,(g,fm)=>chg(f,{stage:g('stage')===''?null:+g('stage'),track:g('stage')===''?g('track'):'',next:g('next'),wait:g('wait'),meet:g('meet'),verify:!fm.elements.ok.checked}))};
@@ -220,12 +223,12 @@ function fam(f){
    const del=()=>$('pan').querySelectorAll('.del').forEach(b=>b.onclick=()=>b.closest('.li').remove());del();
    if($('more'))$('more').onclick=()=>{$('rws').insertAdjacentHTML('beforeend',p.row());del();$('rws').lastElementChild.querySelector('input').focus()};
    wire(re,(g,fm)=>chg(f,p.make(g,fm,f)))}})};
- app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(!leave())return;const o=$('ed');tab=b.dataset.t;o&&!$('pan').contains(o)?fam(f):show()});show();wireSugg();
+ app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(!leave())return;const o=$('ed');tab=b.dataset.t;o&&!$('pan').contains(o)?fam(f):show()});show();
 }
 const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,val(f,k)])),patch});
 function leave(){if(editing&&!confirm('יש עריכה פתוחה שלא נשמרה. לצאת בלי לשמור?'))return false;editing=false;return true}
 let cur='';
-function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';cur=h}f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
+function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';cur=h}h==='approvals'?approvals():f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
 // The browser's own Back leaves an open edit too: ask first, and on "no" stay on the same screen
 addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({n:depth()+1},'','#'+encodeURIComponent(cur));return nav()}
  if(history.state?.n==null)history.replaceState({n:pos+1},'');route()});
@@ -233,7 +236,8 @@ addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({
 /* ---------- home, back, refresh, install ---------- */
 // Every screen opened here is numbered in the browser history, so Back never goes out to the Microsoft sign-in page
 let pos=0;const depth=()=>history.state?.n??0;
-function nav(){pos=depth();$('home').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
+$('apr').onclick=()=>{if(cur!=='approvals')location.hash='approvals'};
+function nav(){badge();pos=depth();$('home').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
 $('home').onclick=$('ttl').onclick=()=>{if(!D||!leave())return;st={...ST0};cur?location.hash='':route()};
 $('back').onclick=()=>{if(!leave())return;pos?history.back():location.hash=''};
 $('refresh').onclick=async()=>{if(!D)return location.reload();if(!leave())return;const b=$('refresh');b.disabled=true;b.classList.add('spin');
