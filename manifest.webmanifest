@@ -3,9 +3,10 @@
   "short_name": "תכנון ביצוע",
   "lang": "he",
   "dir": "rtl",
+  "id": "/planning-dashboard/",
   "start_url": "./",
   "scope": "./",
-  "display": "browser",
+  "display": "minimal-ui",
   "background_color": "#262E40",
   "theme_color": "#262E40",
   "icons": [

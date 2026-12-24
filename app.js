@@ -105,13 +105,12 @@ const T={
  log:['היסטוריה',{view:hist}]};
 let tab='status';
 function fam(f){
- app.innerHTML=`<button class="lnk back" id="back">חזרה לכל המשפחות</button><div class="top"><div><h2>משפחת ${esc(f.name)}</h2><div>${esc([f.p1,f.p2].filter(Boolean).join(' ו'))}${f.addr?' · '+esc(f.addr):''}</div></div>
+ app.innerHTML=`<div class="top"><div><h2>משפחת ${esc(f.name)}</h2><div>${esc([f.p1,f.p2].filter(Boolean).join(' ו'))}${f.addr?' · '+esc(f.addr):''}</div></div>
  <div>פרויקט ${esc(f.id)}<br>${old(f)?`<span class="tag r">עדכון אחרון ${dm(f.upd)}</span>`:`<span class="sub">עדכון אחרון ${dm(f.upd)}</span>`}</div></div>
  <div class="steps">${S.map((s,i)=>`<div class="${cls(f,i)}">${esc(s)}${i===f.stage&&f.verify?' (לאימות)':''}</div>`).join('')}</div>
  ${f.stage==null?`<p><span class="tag">${esc(f.track||'שלב לאימות')}</span> הפרויקט נמצא בהליך שלא מופיע בשבעת השלבים.</p>`:''}
  <div id="nowbox"><div class="now"><div><span>הצעד הבא</span>${esc(f.next)||'חסר'}</div><div><span>אצל מי</span>${esc(f.wait)||'חסר'}</div>${soon(f)?`<div><span>פגישה</span>${meet(f)}</div>`:''}<button class="btn" id="ednow">עדכון שלב וצעד הבא</button></div></div>
  <div class="tabs" role="tablist">${Object.entries(T).map(([k,[t]])=>`<button role="tab" data-t="${k}">${t}</button>`).join('')}</div><div class="pan" id="pan" role="tabpanel"></div>`;
- $('back').onclick=()=>{if(leave())location.hash=''};
  $('ednow').onclick=()=>{if(!leave())return;show();editing=true;
   $('nowbox').innerHTML=`<form class="box" id="ed"><div class="g2">${sel('stage','שלב',[...S.map((s,i)=>[i,s]),['','הליך אחר']],f.stage??'')}${inp('track','שם ההליך, אם זה הליך אחר',f.track)}${inp('next','הצעד הבא',f.next)}${sel('wait','אצל מי',['',...WAIT],f.wait)}${inp('meet','פגישה',f.meet,'type="datetime-local"')}<label style="align-self:end"><input type="checkbox" name="ok" ${f.verify?'':'checked'}>השלב נכון ואומת</label></div>${acts()}</form>`;
   wire(re,(g,fm)=>chg(f,{stage:g('stage')===''?null:+g('stage'),track:g('stage')===''?g('track'):'',next:g('next'),wait:g('wait'),meet:g('meet'),verify:!fm.elements.ok.checked}))};
@@ -127,8 +126,32 @@ function fam(f){
 const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,f[k]])),patch});
 function leave(){if(editing&&!confirm('יש עריכה פתוחה שלא נשמרה. לצאת בלי לשמור?'))return false;editing=false;return true}
 let cur='';
-function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';cur=h}f?fam(f):home();if(!keep)scrollTo(0,0)}
-addEventListener('hashchange',()=>{editing=false;if(D)route()});
+function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';cur=h}f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
+// The browser's own Back leaves an open edit too: ask first, and on "no" stay on the same screen
+addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({n:depth()+1},'','#'+encodeURIComponent(cur));return nav()}
+ if(history.state?.n==null)history.replaceState({n:pos+1},'');route()});
+
+/* ---------- home, back, refresh, install ---------- */
+// Every screen opened here is numbered in the browser history, so Back never goes out to the Microsoft sign-in page
+let pos=0;const depth=()=>history.state?.n??0;
+function nav(){pos=depth();$('home').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
+$('home').onclick=()=>{if(!leave())return;st={f:'all',s:null,q:''};cur?location.hash='':route()};
+$('back').onclick=()=>{if(!leave())return;pos?history.back():location.hash=''};
+$('refresh').onclick=async()=>{if(!D)return location.reload();if(!leave())return;const b=$('refresh');b.disabled=true;b.classList.add('spin');
+ try{await load();route(1);toast('הנתונים עודכנו')}catch(e){route(1);toast(e.message||'הרענון לא הצליח',1)}finally{b.disabled=false;b.classList.remove('spin')}};
+let ask=null;const installed=()=>['standalone','minimal-ui'].some(m=>matchMedia(`(display-mode:${m})`).matches);
+const PIN='כדי שהאייקון יישאר בשורת המשימות: כשהדשבורד פתוח, לחיצה ימנית על האייקון שלו בשורת המשימות ואז "הצמד לשורת המשימות".';
+function tell(h){$('dlgt').innerHTML=h;$('dlg').showModal()}
+function how(){const u=navigator.userAgent,ol=a=>'<ol>'+a.map(x=>`<li>${x}</li>`).join('')+'</ol>';
+ if(/iPhone|iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))return ol(['פותחים את הדשבורד ב-Safari','לוחצים על כפתור השיתוף','בוחרים "הוספה למסך הבית"']);
+ if(/Android/.test(u))return ol(['פותחים את תפריט הדפדפן','בוחרים "הוספה למסך הבית" או "התקנת האפליקציה"']);
+ if(/Edg\//.test(u))return ol(['פותחים את תפריט שלוש הנקודות של Edge','בוחרים "אפליקציות" ואז "התקן אתר זה כאפליקציה"',PIN]);
+ if(/Chrome\//.test(u))return ol(['פותחים את תפריט שלוש הנקודות של Chrome','בוחרים "העברה, שמירה ושיתוף" ואז "התקנת הדף כאפליקציה"',PIN]);
+ return '<p>הדפדפן הזה לא תומך בהתקנה. אפשר לפתוח את הדשבורד ב-Chrome או ב-Edge וללחוץ שם על "התקנה".</p>'}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e});
+addEventListener('appinstalled',()=>{ask=null;$('install').hidden=true;if(!/Android/.test(navigator.userAgent))tell(`<h3>הדשבורד הותקן</h3><p>${PIN}</p>`)});
+$('install').hidden=demo||installed();
+$('install').onclick=async()=>{if(!ask)return tell('<h3>התקנת הדשבורד</h3>'+how());const a=ask;ask=null;a.prompt();await a.userChoice};
 addEventListener('beforeunload',e=>{if(editing)e.preventDefault()});
 
 /* ---------- start ---------- */

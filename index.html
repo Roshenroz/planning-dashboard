@@ -54,8 +54,14 @@ header{border-bottom:4px solid var(--red)}
 .tag.r{background:var(--red);color:#FFFFFF}.hd{color:var(--ink)}
 .btn:not(.g){background:var(--red);border-color:var(--red)}.now .btn{color:#FFFFFF}
 .conf{border-inline-start:5px solid var(--red)}
+nav{display:flex;gap:6px;margin-inline-start:auto;align-self:center}nav button{display:flex;align-items:center;gap:7px;background:none;color:#FFFFFF;border:1px solid var(--steel);border-radius:8px;padding:6px 12px;font-size:15px}
+nav button:hover:not(:disabled){background:var(--blue)}nav button:disabled{opacity:.45;cursor:default}nav [hidden]{display:none}nav svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav .spin svg{animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(-360deg)}}@media(prefers-reduced-motion:reduce){nav .spin svg{animation:none}}
+dialog{border:0;border-radius:12px;padding:22px 26px;max-width:440px;color:var(--ink)}dialog::backdrop{background:rgba(38,46,64,.55)}dialog h3{margin:0 0 8px}dialog ol{padding-inline-start:20px;margin:0 0 16px}dialog li{margin:5px 0}
+@media(max-width:800px){nav{width:100%;margin:0}nav button{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:14px}}
 </style></head><body>
-<header><div class="in"><h1>תכנון ביצוע</h1><small id="asof"></small><small id="who"></small></div></header><main class="in" id="app"></main>
+<header><div class="in"><h1>תכנון ביצוע</h1><small id="asof"></small><small id="who"></small><nav aria-label="ניווט"><button id="home" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg>בית</button><button id="back" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>חזרה</button><button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>רענון</button><button id="install" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>התקנה</button></nav></div></header><main class="in" id="app"></main>
 <div id="toast" role="status"></div>
-<script src="config.js?v=20261224-120426"></script><script src="vendor/msal-browser.min.js"></script>
-<script src="store.js?v=20261224-120426"></script><script src="app.js?v=20261224-120426"></script></body></html>
+<dialog id="dlg"><div id="dlgt"></div><form method="dialog"><button class="btn">הבנתי</button></form></dialog>
+<script src="config.js?v=20261224-120815"></script><script src="vendor/msal-browser.min.js"></script>
+<script src="store.js?v=20261224-120815"></script><script src="app.js?v=20261224-120815"></script></body></html>
