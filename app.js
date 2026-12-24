@@ -243,7 +243,10 @@ const CONS={view:consT,row:consRow,form:f=>`<div id="rws">${f.cons.map(consRow).
 const GEN={view:genT,row:genRow,form:f=>`<div id="rws">${f.gen.map(genRow).join('')}</div><button type="button" class="lnk" id="more">הוספת ממצא</button>`,make:(g,fm)=>({gen:rowsOf(fm,x=>x('what')?{what:x('what'),cost:num(x('cost')),state:x('state')}:null)})};
 /* The same professional works with several families: a phone or a mail typed once shows for all of them (full names only) */
 const proX=(c,k)=>c[k]||(proN(c.name).includes(' ')&&D.fams.flatMap(f=>f.cons).find(x=>x[k]&&proN(x.name)===proN(c.name))?.[k])||'';
-const card=(h,sub,t,m)=>`<div class="cd"><b>${h}</b>${sub?`<div class="sub">${sub}</div>`:''}<div>${t?tel(t):'<span class="miss">טלפון חסר</span>'}</div><div>${m?mail(m):'<span class="miss">מייל חסר</span>'}</div></div>`;
+/* the WhatsApp picture of a number (D-014), kept as a small image in the data file; only a real jpeg gets in */
+const telKey=t=>String(t||'').replace(/\D/g,'').replace(/^(972|0)/,'');
+const pic=t=>{const p=D.pics?.[telKey(t)];return typeof p=='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)?`<img class="av" src="${p}" alt="" width="56" height="56">`:''};
+const card=(h,sub,t,m)=>`<div class="cd">${pic(t)}<b>${h}</b>${sub?`<div class="sub">${sub}</div>`:''}<div>${t?tel(t):'<span class="miss">טלפון חסר</span>'}</div><div>${m?mail(m):'<span class="miss">מייל חסר</span>'}</div></div>`;
 const famC=f=>`<div class="cds">${card(esc(f.p1||'בן/בת זוג 1'),'',f.t1,f.m1)}${f.p2||f.t2||f.m2?card(esc(f.p2||'בן/בת זוג 2'),'',f.t2,f.m2):''}</div><p>כתובת הנכס: ${v(f.addr)}</p>`;
 const proC=f=>f.cons.length?`<div class="cds">${f.cons.map(c=>card(c.role?esc(c.role):'<span class="miss">תפקיד חסר</span>',c.name?esc(c.name):'<span class="miss">שם חסר</span>',proX(c,'tel'),proX(c,'mail'))).join('')}</div>`:'<p>עוד לא נרשמו אנשי מקצוע לפרויקט הזה.</p>';
 const FAMC={view:famC,
@@ -258,13 +261,20 @@ const T={
  note:['מקור ולבדיקה',text('note','מקור ולבדיקה',5)],
  log:['היסטוריה',{view:hist}]};
 let tab='status',sub=0;
+/* What stays in place while scrolling: the header, and in a family everything down to the tabs. When that would take more than
+   half of the window (small screen, open form) only the tabs stay, with the family's name; on a phone only the header. */
+const froz=new ResizeObserver(()=>froze());
+function froze(){const h=document.querySelector('header'),x=app.querySelector('.fix'),r=document.documentElement.style,H=h.offsetHeight;let top=H,end=H;
+ if(x&&innerWidth>800){const all=x.offsetHeight,t=x.querySelector('.tabs').offsetHeight,big=H+all>innerHeight/2;top=big?H-all+t:H;end=big?H+t:H+all;x.classList.toggle('sm0',big);froz.observe(x)}
+ r.setProperty('--hd',H+'px');r.setProperty('--fx',top+'px');r.setProperty('--end',end+'px')}
+froz.observe(document.querySelector('header'));addEventListener('resize',froze);
 function fam(f){
- app.innerHTML=`<div class="top"><div><h2>משפחת ${esc(f.name)}</h2><div>${esc([f.p1,f.p2].filter(Boolean).join(' ו'))}${f.addr?' · '+esc(f.addr):''}</div></div>
+ app.innerHTML=`<div class="fix"><div class="top"><div><h2>משפחת ${esc(f.name)}</h2><div>${esc([f.p1,f.p2].filter(Boolean).join(' ו'))}${f.addr?' · '+esc(f.addr):''}</div></div>
  <div>פרויקט ${esc(f.id)}<br>${old(f)?`<span class="tag r">עדכון אחרון ${dm(f.upd)}</span>`:`<span class="sub">עדכון אחרון ${dm(f.upd)}</span>`}</div></div>
  <div class="steps">${S.map((s,i)=>`<div class="${cls(f,i)}">${esc(s)}${i===f.stage&&f.verify?' (לאימות)':''}</div>`).join('')}</div>
  ${f.stage==null?`<p><span class="tag">${esc(f.track||'שלב לאימות')}</span> הפרויקט נמצא בהליך שלא מופיע בשבעת השלבים.</p>`:''}
  <div id="nowbox"><div class="now"><div><span>הצעד הבא</span>${esc(f.next)||'חסר'}</div><div><span>אצל מי</span>${esc(f.wait)||'חסר'}</div>${soon(f)?`<div><span>פגישה</span>${meet(f)}</div>`:''}<div><span>צפי יציאה לביצוע</span>${execT(f)}</div><button class="btn" id="ednow">עדכון שלב וצעד הבא</button></div></div>
- <div class="tabs" role="tablist">${Object.entries(T).map(([k,[t]])=>`<button role="tab" data-t="${k}">${t}</button>`).join('')}</div><div class="pan" id="pan" role="tabpanel"></div>`;
+ <div class="tabs" role="tablist">${Object.entries(T).map(([k,[t]])=>`<button role="tab" data-t="${k}">${t}</button>`).join('')}<span class="who" aria-hidden="true">משפחת ${esc(f.name)}</span></div></div><div class="pan" id="pan" role="tabpanel"></div>`;froze();
  $('ednow').onclick=()=>{if(!leave())return;show();editing=true;
   $('nowbox').innerHTML=`<form class="box" id="ed"><div class="g2">${sel('stage','שלב',[...S.map((s,i)=>[i,s]),['','הליך אחר']],f.stage??'')}${inp('track','שם ההליך, אם זה הליך אחר',f.track)}${inp('next','הצעד הבא',f.next)}${sel('wait','אצל מי',['',...WAIT],f.wait)}${inp('meet','פגישה',f.meet,'type="datetime-local"')}<label style="align-self:end"><input type="checkbox" name="ok" ${f.verify?'':'checked'}>השלב נכון ואומת</label></div>${acts()}</form>`;
   wire(re,(g,fm)=>chg(f,{stage:g('stage')===''?null:+g('stage'),track:g('stage')===''?g('track'):'',next:g('next'),wait:g('wait'),meet:g('meet'),verify:!fm.elements.ok.checked}))};
