@@ -68,11 +68,12 @@ const area=(n,l,val='',r=4)=>`<label class="w">${l}<textarea name="${n}" rows="$
 const sel=(n,l,opts,val)=>`<label>${l}<select name="${n}">${opts.map(o=>Array.isArray(o)?o:[o,o||'לא צוין']).map(([k,t])=>`<option value="${esc(k)}" ${String(val??'')===String(k)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 const acts=t=>`<div id="cf"></div><div class="act"><button class="btn" type="submit">${t||'שמירה'}</button><button class="btn g" type="button" id="cancel">ביטול</button></div>`;
 const num=x=>{x=String(x).replace(/[,₪\s]/g,'');if(x==='')return null;if(!/^\d+(\.\d+)?$/.test(x))throw new Error('סכום צריך להיות מספר: '+x);return Number(x)};
-const NAMES={status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב'};
+const NAMES={status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
 function show1(k,x){
  if(x==null||x==='')return 'ריק';if(k=='stage')return S[x];if(k=='verify')return x?'לאימות':'אומת';if(k=='meet')return meet({meet:x});if(k=='exec')return monthY(x);if(k=='dur')return Object.entries(x).map(([s,m])=>s+': '+months(m)).join('\n')||'לפי הסטנדרט';if(k=='sched'||k=='began')return Object.entries(x).map(([s,d])=>s+': '+dmy(d)).join('\n')||'ריק';
  if(k=='cons')return x.map(c=>[[c.role,c.name].filter(Boolean).join(': '),c.price!=null?nisT(c.price):'',c.state].filter(Boolean).join(', ')).join('\n')||'ריק';
  if(k=='gen')return x.map(g=>[g.what,g.cost!=null?nisT(g.cost):'',g.state].filter(Boolean).join(', ')).join('\n')||'ריק';
+ if(k in CALC)return x.map(r=>`${[...new Set([r.g,r.w,r.d])].filter(Boolean).join(' · ')}: ${COL[k].filter(c=>c[2]=='n'&&r[c[0]]!=null).map(c=>c[1]+' '+Number(r[c[0]]).toLocaleString('he-IL')).concat(r.n||[]).join(', ')||'ללא סכום'}`).join('\n')||'ריק';
  if(k=='budget')return [...LINES.filter(l=>x.plan[l]!=null).map(l=>`${l}: ${nisT(x.plan[l])}`),...LINES.filter(l=>x.quanto[l]!=null).map(l=>`${l} לפי קוואנטו: ${nisT(x.quanto[l])}`),x.src,x.note].filter(Boolean).join('\n')||'ריק';
  return String(x);
 }
@@ -96,26 +97,57 @@ function wire(done,make,after){
 const consT=f=>f.cons.length?`<div class="scr"><table><thead><tr><th>תפקיד</th><th>שם</th><th>מחיר</th><th>מצב</th></tr></thead><tbody>${f.cons.map(c=>`<tr><td>${esc(c.role)||'<span class="miss">תפקיד חסר</span>'}</td><td>${v(c.name)}</td><td class="n">${c.price==null?'':nis(c.price)}</td><td>${esc(c.state)}</td></tr>`).join('')}</tbody></table></div>`:`<p>${miss}</p>`;
 const genSum=f=>{const a=f.gen.filter(g=>g.cost!=null);return a.length?a.reduce((x,g)=>x+g.cost,0):null};
 const genT=f=>f.gen.length?`<div class="scr"><table><thead><tr><th>מה נמצא</th><th>עלות משוערת</th><th>מצב</th></tr></thead><tbody>${f.gen.map(g=>`<tr><td>${esc(g.what)}</td><td class="n">${nis(g.cost)}</td><td>${esc(g.state)}</td></tr>`).join('')}</tbody></table></div>`:`<p>${miss}</p>`;
-const plan=(f,l)=>l=='גנטיקה'?genSum(f):f.budget.plan[l]??null;
-function budT(f){
- const known=LINES.map(l=>plan(f,l)).filter(x=>x!=null), q=LINES.map(l=>f.budget.quanto[l]).filter(x=>x!=null);
- return money(f)+`<div class="scr"><table><thead><tr><th>סעיף</th><th>תקציב</th><th>אומדן קוואנטו</th><th>הפרש</th></tr></thead><tbody>${LINES.map(l=>{const a=plan(f,l),b=f.budget.quanto[l]??null,c=l=='בנייה'||l=='גנטיקה';
-  return `<tr><td>${l}</td><td class="n">${nis(a)}</td><td class="n">${c?nis(b):''}</td><td class="n ${a!=null&&b!=null&&b>a?'miss':''}">${c&&a!=null&&b!=null?(b>a?'חריגה של ':b<a?'פחות ב-':'')+nis(Math.abs(b-a)):''}</td></tr>`}).join('')}</tbody>
- <tfoot><tr><td>סה"כ ${known.length<4?'מה שידוע':''}</td><td class="n">${known.length?nis(known.reduce((x,y)=>x+y,0)):miss}</td><td class="n">${q.length?nis(q.reduce((x,y)=>x+y,0)):''}</td><td></td></tr></tfoot></table></div>
- ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">סעיף הגנטיקה מחושב מהעלויות שבלשונית "יועצים", תחת "גנטיקה".</p>`;
-}
+const CALC={calcP:['תכנון','תכנון ואגרות'],calcB:['בינוי','בנייה'],calcF:['הלבשה','הלבשה']}, STG=Object.keys(CALC);
+const calcOf=l=>STG.find(k=>CALC[k][1]==l), LN=l=>calcOf(l)?CALC[calcOf(l)][0]:l;
+/* the calculator of the stage wins; a general amount typed before it is used only until the calculator has numbers */
+const est=(f,l)=>{if(l=='גנטיקה')return genSum(f);const c=calcSum(f,calcOf(l));return (l=='בנייה'?c.est:c.exp)??f.budget.plan[l]??null};
+/* after the estimate comes Quanto, and from then on it is the budget; the estimate stays for comparison */
+const qua=(f,l)=>(l=='בנייה'?calcSum(f,'calcB').qua:null)??f.budget.quanto[l]??null;
+const plan=(f,l)=>qua(f,l)??est(f,l);
+const sgn=n=>'\u2066'+(n>0?'+':n<0?'-':'')+Math.abs(Math.round(n)).toLocaleString('en-US')+'\u2069 ₪';
+const lines=f=>LINES.filter(l=>l!='גנטיקה'||plan(f,l)!=null);
+function budT(f){const L=lines(f),known=L.map(l=>plan(f,l)).filter(x=>x!=null),tot=cent(known.reduce((a,b)=>a+b,0));
+ const cs=Object.fromEntries(STG.map(k=>[CALC[k][1],calcSum(f,k)])),c=x=>x==null?'':nis0(x),sum=k=>c(sumBy(Object.values(cs),x=>x[k]));
+ return money(f)+`<div class="scr"><table class="wide"><thead><tr><th>שלב</th><th>הערכה</th><th>קוואנטו</th><th>שינוי</th><th>תקציב</th><th>אחוז</th><th>הסכם</th><th>שולם / בפועל</th></tr></thead><tbody>${L.map(l=>{const a=plan(f,l),o=est(f,l),b=qua(f,l),x=cs[l]||{};
+  return `<tr><td>${LN(l)}${x.exp==null&&a!=null&&l!='גנטיקה'?'<div class="sub">סכום כללי, בלי פירוט</div>':''}</td><td class="n">${c(o)}</td><td class="n">${l=='בנייה'&&b==null?'<span class="sub">עוד לא</span>':c(b)}</td><td class="n">${o!=null&&b!=null?sgn(b-o):''}</td><td class="n"><b>${a==null?miss:nis0(a)}</b></td><td class="n">${a!=null&&tot?Math.round(a/tot*100)+'%':''}</td><td class="n">${c(x.agr)}</td><td class="n">${c(x.paid)}</td></tr>`}).join('')}</tbody>
+ <tfoot><tr><td>${known.length<L.length?'סה"כ ידוע':'סה"כ'}</td><td class="n"></td><td></td><td></td><td class="n">${known.length?nis0(tot):miss}</td><td></td><td class="n">${sum('agr')}</td><td class="n">${sum('paid')}</td></tr></tfoot></table></div>
+ ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">כל הסכומים כוללים מע"מ. התקציב של כל שלב מגיע מהמחשבון שלו. בבינוי, מרגע שיש קוואנטו הוא קובע במקום ההערכה.${L.includes('גנטיקה')?' הגנטיקה מחושבת מהעלויות שבלשונית "יועצים".':''}</p>`}
+/* key, title, kind (t text, n number), column width in the edit form */
+const COL={calcP:[['w','בעל מקצוע / יועץ','t','1.3fr'],['d','תיאור','t','1.7fr'],['e','צפי','n','.8fr'],['a','הסכם','n','.8fr'],['pd','תשלום','n','.8fr'],['n','הערות','t','1.2fr']],
+ calcB:[['d','סעיף','t','1.6fr'],['e','הערכה','n','.8fr'],['k','קוואנטו','n','.8fr'],['pd','בפועל','n','.8fr'],['n','הערות','t','1.6fr']],
+ calcF:[['d','תיאור','t','1.7fr'],['u',"יח'",'t','.6fr'],['q','כמות','n','.5fr'],['up','מחיר יחידה','n','.8fr'],['pd','בפועל','n','.8fr'],['n','הערות','t','1.2fr']]};
+const groups=rows=>[...new Set(rows.map(r=>r.g))];
+function calcV(k){return f=>{const rows=calcRows(f,k),t=calcSum(f,k),C=COL[k],old=plan(f,CALC[k][1]),part=k=='calcB'&&t.qua!=null?rows.filter(r=>r.e!=null&&r.k==null).length:0;
+ const cell=(r,c)=>c[2]=='n'?`<td class="n">${r[c[0]]==null?'':c[0]=='q'?r.q.toLocaleString('he-IL'):nis0(r[c[0]])}</td>`:`<td>${esc(r[c[0]]||'')}</td>`;
+ const head=k=='calcF'?[...C.slice(0,4),['sum','סה"כ','n'],...C.slice(4)]:C;
+ return `<p class="big">${k=='calcB'?'תקציב':'צפי'}: <b>${t.exp==null?'עוד לא מולא':nis0(t.exp)}</b>${t.qua!=null&&t.est!=null?` · הערכה: ${nis0(t.est)} · שינוי אחרי קוואנטו: ${sgn(t.qua-t.est)}`:''}${t.agr!=null?` · הסכם: <b>${nis0(t.agr)}</b>`:''}${t.paid!=null?` · ${k=='calcP'?'תשלום':'בפועל'}: <b>${nis0(t.paid)}</b>`:''}</p>
+ ${t.exp==null&&old!=null?`<p class="sub">עד שהמחשבון ימולא, הסיכום משתמש בסכום הכללי שהוזן: ${nis0(old)}.</p>`:''}${part?`<p class="miss">${part==1?'לסעיף אחד':'ל-'+part+' סעיפים'} אין עדיין קוואנטו, ושם נספרת ההערכה.</p>`:''}
+ ${groups(rows).map(g=>{const all=rows.filter(r=>r.g===g),on=all.filter(filled),off=all.filter(r=>!filled(r)),s=sumBy(all,r=>expOf(k,r));
+  return `<section class="cg"><h4>${k=='calcB'?'סעיפים':esc(g)}${s!=null&&k!='calcB'?` <span class="sub">${nis0(s)}${t.exp?`, ${Math.round(s/t.exp*100)}%`:''}</span>`:''}</h4>
+  ${on.length?`<div class="scr"><table class="wide"><thead><tr>${head.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${on.map(r=>`<tr>${head.map(c=>c[0]=='sum'?`<td class="n">${expOf(k,r)!=null?nis0(expOf(k,r)):r.up!=null?'<span class="miss">חסרה כמות</span>':r.q!=null?'<span class="miss">חסר מחיר</span>':''}</td>`:cell(r,c)).join('')}</tr>`).join('')}</tbody></table></div>`:''}
+  ${off.length?`<p class="sub">${on.length?'עוד לא מולאו: ':''}${off.map(r=>esc([r.w,r.d].filter(Boolean).join(', '))).join(' · ')}</p>`:''}</section>`}).join('')}`}}
+const calcR=(k,g,r={})=>`<div class="li cr ${k}" data-g="${esc(g)}">${COL[k].map(c=>`<label><span>${c[1]}</span><input data-c="${c[0]}" value="${esc(r[c[0]]??'')}" ${c[2]=='n'?'inputmode="decimal"':''}></label>`).join('')}<button type="button" class="lnk del">הסרה</button></div>`;
+const calcF=k=>f=>`<p class="sub">סכומים כולל מע"מ. אפשר לשנות שם של סעיף, להוסיף ולהסיר. סעיף שלא רלוונטי אפשר פשוט להשאיר ריק.</p>${groups([...TPL[k],...calcRows(f,k)]).map(g=>`<fieldset class="cg" data-gr="${esc(g)}"><legend>${k=='calcB'?'סעיפים':esc(g)} <span class="sub"></span></legend><div class="cr hd ${k}" aria-hidden="true">${COL[k].map(c=>`<span>${c[1]}</span>`).join('')}<span></span></div>${calcRows(f,k).filter(r=>r.g===g).map(r=>calcR(k,g,r)).join('')}<button type="button" class="lnk" data-add>הוספת סעיף</button></fieldset>`).join('')}<p class="big tot"></p>`;
+function calcRead(k,fm,soft){return [...fm.querySelectorAll('.li.cr')].map(el=>{const r={g:el.dataset.g};
+ COL[k].forEach(c=>{const v=el.querySelector(`[data-c=${c[0]}]`).value.trim();if(c[2]!='n')r[c[0]]=v;else try{r[c[0]]=num(v)}catch(e){if(!soft)throw e}});return tidy(r)}).filter(r=>Object.keys(r).some(x=>x!='g'&&x!='u'))}
+const calcM=k=>(g,fm,f)=>{const rows=calcRead(k,fm),bad=rows.find(r=>!r.d&&!r.w);if(bad)throw new Error('יש סעיף עם סכום ובלי שם, תחת '+bad.g);return {[k]:!f[k]&&JSON.stringify(rows)==JSON.stringify(TPL[k])?null:rows}};
+const calcI=k=>fm=>{const upd=()=>{const rows=calcRead(k,fm,1),s=x=>sumBy(x,r=>expOf(k,r));fm.querySelectorAll('[data-gr]').forEach(e=>{const v=s(rows.filter(r=>r.g===e.dataset.gr));e.querySelector('legend .sub').textContent=v==null?'':nis0(v)});
+  const v=s(rows);fm.querySelector('.tot').textContent=(k=='calcB'?'תקציב: ':'צפי: ')+(v==null?'עוד לא מולא':nis0(v))}; 
+ fm.addEventListener('input',upd);fm.addEventListener('click',e=>{const a=e.target.closest('[data-add]'),d=e.target.closest('.del');if(d)d.closest('.li')?.remove();
+  if(a){a.insertAdjacentHTML('beforebegin',calcR(k,a.closest('[data-gr]').dataset.gr));a.previousElementSibling.querySelector('input').focus()}if(a||d)upd()});upd()};
+const calcPart=k=>[CALC[k][0],{view:calcV(k),form:calcF(k),make:calcM(k),init:calcI(k)}];
 const r2=x=>Math.round(x*100)/100, sum=a=>r2(a.reduce((x,y)=>x+y,0)), nis0=n=>nis(Math.round(n));
 const openOf=f=>sum(pays(f).filter(isOpen).map(p=>p.left??p.total)), paidOf=f=>r2(sum(pays(f).map(p=>p.total))-openOf(f));
 /* The planning budget against the invoices: a ring (paid, open, left) and what the money was for. Without a budget: the second part only. */
 function money(f){
  if(!D.pay)return payAge();
- const b=f.budget.plan['תכנון ואגרות']??null,paid=paidOf(f),open=openOf(f),left=b==null?null:r2(b-paid-open),kinds={};
+ const b=plan(f,'תכנון ואגרות'),paid=paidOf(f),open=openOf(f),left=b==null?null:r2(b-paid-open),kinds={};
  for(const p of pays(f))for(const [k,a] of p.parts||[])kinds[k]=(kinds[k]||0)+a;
  const ks=Object.entries(kinds).filter(k=>k[1]>0).sort((x,y)=>y[1]-x[1]),top=ks[0]?.[1];
  if(!ks.length&&b==null)return payAge();
  const base=Math.max(b||0,paid+open),R=62,L=2*Math.PI*R,seg=[['שולם',paid,'var(--ink)'],['פתוח לתשלום',open,'var(--red)'],['נותר',Math.max(left,0),'rgba(92,107,137,.3)']];let at=0;
  const pc=b?Math.round(paid/b*100):0,pct=paid>0&&pc<1?'פחות מ-1%':pc+'%',ring=seg.filter(s=>s[1]>0).map(([n,x,c],i,l)=>{const w=x/base*L,gap=l.length>1?2:0,o=`<circle cx="80" cy="80" r="${R}" fill="none" stroke="${c}" stroke-width="24" stroke-dasharray="${Math.max(w-gap,1.5)} ${L}" stroke-dashoffset="${-at}"><title>${n}: ${nis0(x)}</title></circle>`;at+=w;return o}).join('');
- return payAge()+`<div class="money">${b?`<section><h4>תקציב תכנון ואגרות: ${nis0(b)}</h4><div class="ringbox"><div class="ring"><svg viewBox="0 0 160 160" role="img" aria-label="שולם ${pct} מהתקציב"><g transform="rotate(-90 80 80)">${ring}</g></svg><div><b>${pct}</b>שולם</div></div>
+ return payAge()+`<div class="money">${b?`<section><h4>תקציב תכנון: ${nis0(b)}</h4><div class="ringbox"><div class="ring"><svg viewBox="0 0 160 160" role="img" aria-label="שולם ${pct} מהתקציב"><g transform="rotate(-90 80 80)">${ring}</g></svg><div><b>${pct}</b>שולם</div></div>
   <ul class="key">${seg.slice(0,2).filter((s,i)=>!i||s[1]>0).map(([n,x,c])=>`<li><i style="background:${c}"></i>${n}<b>${nis0(x)}</b></li>`).join('')}${left<0?`<li class="miss"><i></i>חריגה מהתקציב<b>${nis0(-left)}</b></li>`:`<li><i style="background:${seg[2][2]}"></i>נותר<b>${nis0(left)}</b></li>`}</ul></div></section>`:''}
  ${ks.length?`<section><h4>על מה${open?' (כולל חשבוניות פתוחות)':' שולם'}: ${nis0(paid+open)}</h4><div class="bars">${ks.map(([k,x])=>`<span>${esc(k)}</span><span class="tr"><i style="width:${Math.max(x/top*100,1)}%"></i></span><b>${nis0(x)}</b>`).join('')}</div></section>`:`<section><p>עוד אין חשבוניות לפרויקט הזה באודו.</p></section>`}</div>
  ${b?'<p class="sub">לפי החשבוניות באודו, כולל מע"מ. מה שהמשפחה שילמה ישירות ליועץ או לרשות לא נספר כאן.</p>':'<p class="sub">כדי לראות כמה נותר, ממלאים "תקציב: תכנון ואגרות" בעריכה.</p>'}`;
@@ -197,15 +229,14 @@ const FAMC={view:famC,
   form:f=>`<div class="g2">${inp('p1','בן/בת זוג 1',f.p1)}${inp('p2','בן/בת זוג 2',f.p2)}${inp('t1','טלפון 1',f.t1,'dir="ltr"')}${inp('t2','טלפון 2',f.t2,'dir="ltr"')}${inp('m1','מייל 1',f.m1,'type="email" dir="ltr"')}${inp('m2','מייל 2',f.m2,'type="email" dir="ltr"')}${inp('addr','כתובת הנכס',f.addr)}${inp('name','שם משפחה',f.name,'required')}</div>`,make:simple(['p1','p2','t1','t2','m1','m2','addr','name'])};
 const T={
  status:['סטטוס',text('status','סטטוס, שורה לכל נושא',7)],
- budget:['תקציב',{view:budT,form:f=>`<div class="g2">${LINES.filter(l=>l!='גנטיקה').map((l,i)=>inp('p'+i,'תקציב: '+l+(i?'':' (כולל מע"מ)'),f.budget.plan[l]??'','inputmode="decimal"')).join('')}${inp('qb','אומדן קוואנטו: בנייה',f.budget.quanto['בנייה']??'','inputmode="decimal"')}${inp('qg','אומדן קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
-  make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(LINES.filter(l=>l!='גנטיקה').map((l,i)=>[l,num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],
- pay:['תשלומים',{view:payT}],
+ budget:['תקציב',{subs:[['סיכום',{view:budT,form:f=>`<p class="sub">סכום כללי לשלב ממלאים רק כשאין עדיין פירוט. אחרי שממלאים את המחשבון, הוא קובע.</p><div class="g2">${STG.map((k,i)=>{const s=calcSum(f,k),e=k=='calcB'?s.est:s.exp;return inp('p'+i,`${CALC[k][0]}: סכום כללי${e!=null?`. לפי המחשבון: ${nis0(e)}`:''}`,f.budget.plan[CALC[k][1]]??'','inputmode="decimal"'+(e!=null?' readonly':''))}).join('')}${inp('qb','קוואנטו: בינוי, סכום כולל'+(calcSum(f,'calcB').qua!=null?'. לפי המחשבון: '+nis0(calcSum(f,'calcB').qua):''),f.budget.quanto['בנייה']??'','inputmode="decimal"'+(calcSum(f,'calcB').qua!=null?' readonly':''))}${inp('qg','קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
+  make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(STG.map((k,i)=>[CALC[k][1],num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],...STG.map(calcPart)]}], pay:['תשלומים',{view:payT}],
  sched:['לו"ז',{view:schedT,form:schedF,make:(g,fm,f)=>schedM(f,g)}],
  cons:['יועצים',{parts:[['יועצים',CONS],['גנטיקה',GEN]]}],
  contact:['פרטי קשר',{parts:[['המשפחה',FAMC],['אנשי מקצוע',{...CONS,view:proC}]]}],
  note:['מקור ולבדיקה',text('note','מקור ולבדיקה',5)],
  log:['היסטוריה',{view:hist}]};
-let tab='status';
+let tab='status',sub=0;
 function fam(f){
  app.innerHTML=`<div class="top"><div><h2>משפחת ${esc(f.name)}</h2><div>${esc([f.p1,f.p2].filter(Boolean).join(' ו'))}${f.addr?' · '+esc(f.addr):''}</div></div>
  <div>פרויקט ${esc(f.id)}<br>${old(f)?`<span class="tag r">עדכון אחרון ${dm(f.upd)}</span>`:`<span class="sub">עדכון אחרון ${dm(f.upd)}</span>`}</div></div>
@@ -217,18 +248,19 @@ function fam(f){
   $('nowbox').innerHTML=`<form class="box" id="ed"><div class="g2">${sel('stage','שלב',[...S.map((s,i)=>[i,s]),['','הליך אחר']],f.stage??'')}${inp('track','שם ההליך, אם זה הליך אחר',f.track)}${inp('next','הצעד הבא',f.next)}${sel('wait','אצל מי',['',...WAIT],f.wait)}${inp('meet','פגישה',f.meet,'type="datetime-local"')}<label style="align-self:end"><input type="checkbox" name="ok" ${f.verify?'':'checked'}>השלב נכון ואומת</label></div>${acts()}</form>`;
   wire(re,(g,fm)=>chg(f,{stage:g('stage')===''?null:+g('stage'),track:g('stage')===''?g('track'):'',next:g('next'),wait:g('wait'),meet:g('meet'),verify:!fm.elements.ok.checked}))};
  const re=()=>{editing=false;route(1)};
- const show=()=>{const [t,o]=T[tab],ps=o.parts||[[t,o]];app.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==tab));
-  $('pan').innerHTML=ps.map(([h,p],i)=>`<section class="pt"><div class="hdr"><h3>${h}</h3>${p.form?`<button class="btn g" id="edit${i||''}">עריכה</button>`:''}</div>${p.view(f)}</section>`).join('');
+ const show=()=>{const [t,o]=T[tab],ps=o.subs?[o.subs[sub]]:o.parts||[[t,o]];app.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==tab));
+  $('pan').innerHTML=(o.subs?`<div class="subs" role="group" aria-label="חלקי התקציב">${o.subs.map(([n],i)=>`<button data-sub="${i}" aria-pressed="${i==sub}">${n}</button>`).join('')}</div>`:'')+ps.map(([h,p],i)=>`<section class="pt"><div class="hdr"><h3>${h}</h3>${p.form?`<button class="btn g" id="edit${i||''}">עריכה</button>`:''}</div>${p.view(f)}</section>`).join('');
+  $('pan').querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{sub=+b.dataset.sub;show()});
   ps.forEach(([h,p],i)=>{if(p.form)$('edit'+(i||'')).onclick=()=>{if(!leave())return;if($('ed'))fam(f);editing=true;$('pan').innerHTML=`<form id="ed"><h3 class="fh">${h}</h3>${p.form(f)}${acts()}</form>`;
    const del=()=>$('pan').querySelectorAll('.del').forEach(b=>b.onclick=()=>b.closest('.li').remove());del();
    if($('more'))$('more').onclick=()=>{$('rws').insertAdjacentHTML('beforeend',p.row());del();$('rws').lastElementChild.querySelector('input').focus()};
-   wire(re,(g,fm)=>chg(f,p.make(g,fm,f)))}})};
+   wire(re,(g,fm)=>chg(f,p.make(g,fm,f)));p.init?.($('ed'))}})};
  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(!leave())return;const o=$('ed');tab=b.dataset.t;o&&!$('pan').contains(o)?fam(f):show()});show();
 }
 const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,val(f,k)])),patch});
 function leave(){if(editing&&!confirm('יש עריכה פתוחה שלא נשמרה. לצאת בלי לשמור?'))return false;editing=false;return true}
 let cur='';
-function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';cur=h}h==='approvals'?approvals():f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
+function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';sub=0;cur=h}h==='approvals'?approvals():f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
 // The browser's own Back leaves an open edit too: ask first, and on "no" stay on the same screen
 addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({n:depth()+1},'','#'+encodeURIComponent(cur));return nav()}
  if(history.state?.n==null)history.replaceState({n:pos+1},'');route()});

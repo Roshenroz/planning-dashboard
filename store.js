@@ -17,7 +17,7 @@ function applyChange(doc,ch,who,at){
   const keys=Object.keys(ch.patch).filter(k=>!same(ch.patch[k],ch.base[k]));
   const bad=keys.filter(k=>!same(val(f,k),ch.base[k])&&!same(val(f,k),ch.patch[k]));
   if(bad.length&&!ch.force)throw new Conflict(bad,structuredClone(f),doc.log.filter(l=>l.id===ch.id&&bad.includes(l.field)).at(-1));
-  for(const k of keys){if(same(val(f,k),ch.patch[k]))continue;doc.log.push({at,who,id:ch.id,field:k,old:val(f,k),new:ch.patch[k]});f[k]=ch.patch[k];f.upd=at.slice(0,10)}
+  for(const k of keys){if(same(val(f,k),ch.patch[k]))continue;doc.log.push({at,who,id:ch.id,field:k,old:slim(k,val(f,k),ch.patch[k]),new:slim(k,ch.patch[k],val(f,k))});f[k]=ch.patch[k];f.upd=at.slice(0,10)}
   return doc;
 }
 async function saveChange(store,ch,who){
@@ -64,4 +64,34 @@ function forecast(f,S,log,today){
     const skip=!!man&&man<t;t=man&&!skip?man:addM(t,dur||0);return {s,dur,man,skip,end:t,state:'next'}});
   return {rows,end:t,guess,late,none};
 }
-if(typeof module!=='undefined')module.exports={forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,Conflict};
+/* ---------- the budget calculators (D-012): the lines of the company's workbook, no amounts. A family without its own copy shows the template ----------
+   row: g group, w who, d what, u unit, q quantity, up unit price, e expected, k after Quanto (building), a agreed, pd paid, n note. Empty parts are left out. */
+const G=(g,...l)=>l.map(x=>[g,...x.split('|')]);
+const TPL={
+ calcP:[...G('אפיון','אדריכל|שאלון פרוגרמה','רושנרוז|מילוי שאלון והערכה תקציבית','מודד|מדידה להיתר','אדריכל|פתיחת תיק מידע','אדריכל|בדיקת זכויות','מדידת פנים|'),
+  ...G('תכנון ראשוני','אדריכל|הכנת חלופות','קוואנטו|אומדן קוואנטו'),
+  ...G('רישוי','אדריכל|הכנת גרמושקה והגשה מקוונת','קונסטרוקציה|הכנת תכנית קונסטרוקציה','יועץ קרקע|דוח קרקע','יועץ סניטריה|נספח סניטרי'),
+  ...G('בקרת תכן','לקוח|אגרות','נספח אקוסטיקה|במקרה של בריכה','נספח בטיחות|','נספח נגישות|ליווי ונספח','נספח תנועה|','אישור הג"א|','רושנרוז|התקשרות מעבדה לבדיקות בטון','רושנרוז|התקשרות לפינוי פסולת','יועץ מעליות|'),
+  ...G('תכנון מפורט','אדריכל|תכנית חשמל, אינסטלציה, בנייה, הריסה','מעצבת פנים|','יועץ מיזוג אוויר|','יועץ חשמל|','יועץ חשמל חכם|','חימום תת רצפתי|לרוב ייעוץ דרך החברה שנבחרה','הדפסת תכניות|','מתכנן מערכות איטום|','מתכנן בידוד תרמי ואקוסטי|','יועץ תאורה|','יועץ פיקוד העורף|','מתכנן נוף|'),
+  ...G('תכנון עיצובי','אדריכל/ מעצבת פנים|מפרט עיצוב והלבשה','אדריכל/ מעצבת פנים|פריסות ריצופים וחיפויים כולל פיקוח','יועץ תאורה|ליווי ופיקוח','יועץ אלומיניום|תכנית אלומיניום','אדריכל/ מעצבת פנים|ליווי לרכישות','אדריכל/ מעצבת פנים|הלבשת הבית'),
+  ...G('ביצוע','פיקוח|ליווי, יומיים בשבוע','פיקוח|פיקוח קונסטרוקציה','פיקוח|בדיקת חשמל','פיקוח|בדיקת אינסטלציה','פיקוח|בדיקת טיח','פיקוח|בדיקת איטומים','פיקוח|בדיקת מסירה, דו"ח בדק','מעבדות|בדיקה סונית')].map(([g,w,d])=>({g,w,d})),
+ calcB:['מרתף','קומת קרקע',"קומה א'"].map(d=>({g:'בינוי',d})),
+ calcF:[...G('נגרות','מטבח, ללא עליון|מ"א','מטבח, חלק קירי|מ"א','שיש למטבח|מ"א',"נגרות אומן|קומפ'","ארונות חדרים|יח'","ארון חדר ילדים|יח'","ריהוט סלון|קומפ'","ריהוט פינת אוכל|קומפ'","מטבח חוץ|קומפ'","ריהוט חדר ילדים|קומפ'","שולחן חוץ|קומפ'","ריהוט חדר שינה|קומפ'"),
+  ...G('מוצרי חשמל',...['מקרר','מקפיא','תנור','מדיח','טוחן אשפה','כיריים','מיקרוגל','קולט אדים','מכשיר מים','מכונת קפה','מייבש','מכונת כביסה','שואב אבק','טלוויזיה','מערכת סאונד','טלוויזיה לחדר','מערכת מים תת כיורית','מסנן מים','עמדת טעינה לרכב חשמלי','עמדת טעינה, הכנה בלבד','מחמם מגבות','מפיג אדים מהמראה','שואב אבק מרכזי','מיזוג אוויר','מיני מרכזי ומיזוג אוויר','מזגן עילי','דלת חשמלית לחניה (תריס עולה)'].map(x=>x+"|יח'")),
+  ...G('גינון',"ראש מערכת|יח'",'פרישת השקיה|מ"ר','גינון למ"ר|מ"ר',"עצים בוגרים|יח'","עצים בינוניים|יח'","עצים קטנים|יח'",'דשא|מ"ר',"תאורת נוף|קומפ'","ייעוץ פיתוח חוץ|יח'",'גינת גג, לא דשא|מ"ר'),
+  ...G('תאורה',...['צמוד תקרה','תאורה דקורטיבית','תאורת חוץ שטיפה','תאורת חוץ קירית','מאווררים','תאורת מטבח','מאוורר בפרגולה'].map(x=>x+"|יח'")),
+  ...G('וילונות/מקלחון','חלון|מטר רץ','ויטרינה|מטר רץ',...['מקלחונים','ארונות מקלחת/ נגרות אישית','אמבטיה','צילונים','וילונות'].map(x=>x+"|יח'")),
+  ...G('מתח נמוך',...['מערכת אבטחה','מערכת מצלמות','מערכת תקשורת','מערכת סאונד'].map(x=>x+"|קומפ'")),
+  ...G('מעבר בית',...['הדברה','הובלה',"ביטוח תכולה וצד ג'",'קרטונים','בדק בית','ניקיון'].map(x=>x+"|קומפ'")),
+  ...G('תשתית עירונית',...['חשמל','מים','ביוב','בזק/HOT'].map(x=>x+"|קומפ'"))].map(([g,d,u])=>({g,d,u}))};
+const RK=['g','w','d','u','q','up','e','k','a','pd','n'], tidy=r=>Object.fromEntries(RK.filter(k=>r[k]!=null&&r[k]!=='').map(k=>[k,r[k]]));
+for(const k in TPL)TPL[k]=TPL[k].map(tidy);
+const cent=x=>Math.round(x*100)/100, calcRows=(f,k)=>f[k]||TPL[k];
+const filled=r=>['q','up','e','k','a','pd'].some(k=>r[k]!=null)||!!r.n;
+const expOf=(k,r)=>k==='calcF'?(r.q!=null&&r.up!=null?cent(r.q*r.up):null):r.k??r.e??null;            // Quanto tightens the estimate, line by line
+/* null = nothing typed yet, which is not the same as zero */
+const sumBy=(rows,fn)=>{const x=rows.map(fn).filter(v=>v!=null);return x.length?cent(x.reduce((a,b)=>a+b,0)):null};
+const calcSum=(f,k)=>({exp:sumBy(calcRows(f,k),r=>expOf(k,r)),agr:sumBy(calcRows(f,k),r=>r.a),paid:sumBy(calcRows(f,k),r=>r.pd),est:k==='calcF'?null:sumBy(calcRows(f,k),r=>r.e),qua:calcRows(f,k).some(r=>r.k!=null)?sumBy(calcRows(f,k),r=>r.k??r.e):null});
+/* the history keeps only the lines that changed, not the whole calculator every time */
+const slim=(k,v,other)=>k in TPL&&v?v.filter(r=>!(other||TPL[k]).some(o=>same(o,r))):v;
+if(typeof module!=='undefined')module.exports={TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,Conflict};
