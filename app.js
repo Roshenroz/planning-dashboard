@@ -88,16 +88,32 @@ const genT=f=>f.gen.length?`<div class="scr"><table><thead><tr><th>מה נמצא
 const plan=(f,l)=>l=='גנטיקה'?genSum(f):f.budget.plan[l]??null;
 function budT(f){
  const known=LINES.map(l=>plan(f,l)).filter(x=>x!=null), q=LINES.map(l=>f.budget.quanto[l]).filter(x=>x!=null);
- return `<div class="scr"><table><thead><tr><th>סעיף</th><th>תקציב</th><th>אומדן קוואנטו</th><th>הפרש</th></tr></thead><tbody>${LINES.map(l=>{const a=plan(f,l),b=f.budget.quanto[l]??null,c=l=='בנייה'||l=='גנטיקה';
+ return money(f)+`<div class="scr"><table><thead><tr><th>סעיף</th><th>תקציב</th><th>אומדן קוואנטו</th><th>הפרש</th></tr></thead><tbody>${LINES.map(l=>{const a=plan(f,l),b=f.budget.quanto[l]??null,c=l=='בנייה'||l=='גנטיקה';
   return `<tr><td>${l}</td><td class="n">${nis(a)}</td><td class="n">${c?nis(b):''}</td><td class="n ${a!=null&&b!=null&&b>a?'miss':''}">${c&&a!=null&&b!=null?(b>a?'חריגה של ':b<a?'פחות ב-':'')+nis(Math.abs(b-a)):''}</td></tr>`}).join('')}</tbody>
  <tfoot><tr><td>סה"כ ${known.length<4?'מה שידוע':''}</td><td class="n">${known.length?nis(known.reduce((x,y)=>x+y,0)):miss}</td><td class="n">${q.length?nis(q.reduce((x,y)=>x+y,0)):''}</td><td></td></tr></tfoot></table></div>
  ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">סעיף הגנטיקה מחושב מהעלויות בלשונית "גנטיקה".</p>`;
 }
+const r2=x=>Math.round(x*100)/100, sum=a=>r2(a.reduce((x,y)=>x+y,0)), nis0=n=>nis(Math.round(n));
+const openOf=f=>sum(pays(f).filter(isOpen).map(p=>p.left??p.total)), paidOf=f=>r2(sum(pays(f).map(p=>p.total))-openOf(f));
+/* The planning budget against the invoices: a ring (paid, open, left) and what the money was for. Without a budget: the second part only. */
+function money(f){
+ if(!D.pay)return payAge();
+ const b=f.budget.plan['תכנון ואגרות']??null,paid=paidOf(f),open=openOf(f),left=b==null?null:r2(b-paid-open),kinds={};
+ for(const p of pays(f))for(const [k,a] of p.parts||[])kinds[k]=(kinds[k]||0)+a;
+ const ks=Object.entries(kinds).filter(k=>k[1]>0).sort((x,y)=>y[1]-x[1]),top=ks[0]?.[1];
+ if(!ks.length&&b==null)return payAge();
+ const base=Math.max(b||0,paid+open),R=62,L=2*Math.PI*R,seg=[['שולם',paid,'var(--ink)'],['פתוח לתשלום',open,'var(--red)'],['נותר',Math.max(left,0),'rgba(92,107,137,.3)']];let at=0;
+ const pc=b?Math.round(paid/b*100):0,pct=paid>0&&pc<1?'פחות מ-1%':pc+'%',ring=seg.filter(s=>s[1]>0).map(([n,x,c],i,l)=>{const w=x/base*L,gap=l.length>1?2:0,o=`<circle cx="80" cy="80" r="${R}" fill="none" stroke="${c}" stroke-width="24" stroke-dasharray="${Math.max(w-gap,1.5)} ${L}" stroke-dashoffset="${-at}"><title>${n}: ${nis0(x)}</title></circle>`;at+=w;return o}).join('');
+ return payAge()+`<div class="money">${b?`<section><h4>תקציב תכנון ואגרות: ${nis0(b)}</h4><div class="ringbox"><div class="ring"><svg viewBox="0 0 160 160" role="img" aria-label="שולם ${pct} מהתקציב"><g transform="rotate(-90 80 80)">${ring}</g></svg><div><b>${pct}</b>שולם</div></div>
+  <ul class="key">${seg.slice(0,2).filter((s,i)=>!i||s[1]>0).map(([n,x,c])=>`<li><i style="background:${c}"></i>${n}<b>${nis0(x)}</b></li>`).join('')}${left<0?`<li class="miss"><i></i>חריגה מהתקציב<b>${nis0(-left)}</b></li>`:`<li><i style="background:${seg[2][2]}"></i>נותר<b>${nis0(left)}</b></li>`}</ul></div></section>`:''}
+ ${ks.length?`<section><h4>על מה${open?' (כולל חשבוניות פתוחות)':' שולם'}: ${nis0(paid+open)}</h4><div class="bars">${ks.map(([k,x])=>`<span>${esc(k)}</span><span class="tr"><i style="width:${Math.max(x/top*100,1)}%"></i></span><b>${nis0(x)}</b>`).join('')}</div></section>`:`<section><p>עוד אין חשבוניות לפרויקט הזה באודו.</p></section>`}</div>
+ ${b?'<p class="sub">לפי החשבוניות באודו, כולל מע"מ. מה שהמשפחה שילמה ישירות ליועץ או לרשות לא נספר כאן.</p>':'<p class="sub">כדי לראות כמה נותר, ממלאים "תקציב: תכנון ואגרות" בעריכה.</p>'}`;
+}
 function payT(f){
- const l=pays(f),sum=a=>Math.round(a.reduce((x,y)=>x+y,0)*100)/100,un=(D.pay?.check||[]).filter(c=>c.ids.includes(f.id)),part=l.some(p=>isOpen(p)&&p.left==null);
- const open=sum(l.filter(isOpen).map(p=>p.left??p.total)),paid=sum(l.map(p=>p.total))-open;
+ const l=pays(f),un=(D.pay?.check||[]).filter(c=>c.ids.includes(f.id)),part=l.some(p=>isOpen(p)&&p.left==null);
+ const open=openOf(f),paid=paidOf(f);
  return payAge()+(l.length?`<div class="scr"><table class="pay"><thead><tr><th>תאריך</th><th>עבור</th><th>סכום</th><th>מצב</th></tr></thead><tbody>${l.map(p=>`<tr><td>${dmy(p.date)}</td><td>${p.what.map(esc).join('<br>')}<div class="sub"><bdi dir="ltr">${esc(p.no)}</bdi></div></td><td class="n">${nis(p.total)}</td><td>${isOpen(p)?`<span class="tag r">${esc(p.state)}</span>${p.state=='שולמה חלקית'&&p.left!=null?`<div class="sub">נשאר ${nis(p.left)}</div>`:''}`:esc(p.state)}</td></tr>`).join('')}</tbody>
- <tfoot><tr><td colspan="2">שולם עד היום</td><td class="n">${nis(Math.round(paid*100)/100)}</td><td></td></tr>${open?`<tr><td colspan="2">פתוח לתשלום${part?' (לכל היותר)':''}</td><td class="n miss">${nis(open)}</td><td></td></tr>`:''}</tfoot></table></div>`
+ <tfoot><tr><td colspan="2">שולם עד היום</td><td class="n">${nis(paid)}</td><td></td></tr>${open?`<tr><td colspan="2">פתוח לתשלום${part?' (לכל היותר)':''}</td><td class="n miss">${nis(open)}</td><td></td></tr>`:''}</tfoot></table></div>`
   :D.pay?(D.pay.noproj.includes(f.id)?`<p>באודו אין פרויקט עם המספר ${esc(f.id)}, ולכן אי אפשר לשייך אליו חשבוניות.</p>`:D.pay.fams[f.id]?'<p>אין חשבוניות לפרויקט הזה באודו.</p>':'<p>משפחה חדשה. החשבוניות ייקראו מאודו בעדכון הבא.</p>'):'')
   +(un.length?`<h3 class="gap">לבדיקה: חשבוניות של הלקוח שלא שויכו לפרויקט באודו</h3><ul>${un.map(c=>`<li>${dmy(c.date)} · ${c.what.map(esc).join(', ')} · ${nis(c.total)} · <bdi dir="ltr">${esc(c.no)}</bdi></li>`).join('')}</ul>`:'')
   +'<p class="sub">מתעדכן לבד מאודו. הסכומים כוללים מע"מ. תיקון חשבונית עושים באודו.</p>';
