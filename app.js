@@ -119,10 +119,12 @@ const COL={calcP:[['w','בעל מקצוע / יועץ','t','1.3fr'],['d','תיא�
 const groups=rows=>[...new Set(rows.map(r=>r.g))];
 const shown=(c,v)=>v==null?'':c[2]=='n'?Number(v).toLocaleString('en-US',{maximumFractionDigits:2}):v;
 const calcR=(k,r)=>`<div class="li cr ${k}" data-i="${esc(r.i)}">${COL[k].map(c=>`<label class="${c[2]}"><span>${c[1]}</span><input data-c="${c[0]}" value="${esc(shown(c,r[c[0]]))}" ${c[2]=='n'?'inputmode="decimal"':`title="${esc(r[c[0]]||'')}"`} autocomplete="off"></label>${c[0]=='up'?'<div class="sm"><span>סה"כ</span><b data-sum></b></div>':''}`).join('')}<button type="button" class="lnk rm" aria-label="הסרת הסעיף" title="הסרת הסעיף">×</button></div>`;
+/* a total under every amount column: q and unit price have none, the finish has one for quantity x price */
+const totR=(k,t,g)=>`<div class="cr tr0 ${k}" data-tr="${esc(g??'')}">${COL[k].map((c,i)=>(i?`<div data-tc="${c[2]=='n'&&c[0]!='q'&&c[0]!='up'?c[0]:''}" data-l="${c[1]}"></div>`:`<div>${esc(t)}</div>`)+(c[0]=='up'?'<div data-tc="sum" data-l=\'סה"כ\'></div>':'')).join('')}<div></div></div>`;
 /* the table itself is the place to type, like the workbook: no edit button and no form; it saves by itself */
 const calcV=k=>f=>{const rows=calcRows(f,k),hd=COL[k].flatMap(c=>c[0]=='up'?[c[1],'סה"כ']:[c[1]]);
  return `<div class="calc" data-k="${k}"><div class="tot"><span class="big" data-tot></span><span class="sv" role="status">מקלידים ישירות בטבלה, והשמירה אוטומטית. סכומים כולל מע"מ.</span></div><p class="miss" data-part></p>
- ${groups([...TPL[k],...rows]).map(g=>`<section class="cg" data-gr="${esc(g)}"><h4>${k=='calcB'?'סעיפים':esc(g)} <span class="sub"></span></h4><div class="cr hd ${k}" aria-hidden="true">${hd.map(x=>`<span>${x}</span>`).join('')}<span></span></div>${rows.filter(r=>r.g===g).map(r=>calcR(k,r)).join('')}<button type="button" class="lnk" data-add>הוספת סעיף</button></section>`).join('')}</div>`};
+ ${groups([...TPL[k],...rows]).map(g=>`<section class="cg" data-gr="${esc(g)}"><h4>${k=='calcB'?'סעיפים':esc(g)} <span class="sub"></span></h4><div class="cr hd ${k}" aria-hidden="true">${hd.map(x=>`<span>${x}</span>`).join('')}<span></span></div>${rows.filter(r=>r.g===g).map(r=>calcR(k,r)).join('')}<button type="button" class="lnk" data-add>הוספת סעיף</button>${k=='calcB'?'':totR(k,'סה"כ '+g,g)}</section>`).join('')}<div class="all">${totR(k,'סה"כ '+CALC[k][0])}</div></div>`};
 let flush=null,pend=0,saving=Promise.resolve();
 function calcRead(k,box){let bad=0;const rows=[...box.querySelectorAll('.li.cr')].map(el=>{const r={i:el.dataset.i,g:el.closest('[data-gr]').dataset.gr};
   COL[k].forEach(c=>{const x=el.querySelector(`[data-c=${c[0]}]`),v=x.value.trim();x.classList.remove('bad');if(c[2]!='n')r[c[0]]=v;else try{r[c[0]]=num(v)}catch(e){bad++;x.classList.add('bad')}});return tidy(r)}).filter(r=>Object.keys(r).some(x=>!['i','g','u'].includes(x)));
@@ -133,6 +135,7 @@ const calcLive=k=>(f,root)=>{const box=root.querySelector('.calc'),st=(t,e)=>{co
   const part=t.qua!=null?rows.filter(r=>r.e!=null&&r.k==null).length:0;
   box.querySelector('[data-part]').textContent=part?`${part==1?'לסעיף אחד':'ל-'+part+' סעיפים'} אין עדיין קוואנטו, ושם נספרת ההערכה.`:t.exp==null&&old!=null?`עד שהטבלה תמולא, הסיכום משתמש בסכום הכללי שהוזן: ${nis0(old)}.`:'';
   box.querySelectorAll('[data-gr]').forEach(e=>{const v=sumBy(rows.filter(r=>r.g===e.dataset.gr),r=>expOf(k,r));e.querySelector('h4 .sub').textContent=v==null||k=='calcB'?'':nis0(v)+(t.exp?`, ${Math.round(v/t.exp*100)}%`:'')});
+  box.querySelectorAll('[data-tr]').forEach(e=>{const l=e.dataset.tr?rows.filter(r=>r.g===e.dataset.tr):rows;e.querySelectorAll('[data-tc]').forEach(x=>{const c=x.dataset.tc,v=c?sumBy(l,r=>c=='sum'?expOf(k,r):c=='k'&&t.qua!=null?r.k??r.e:r[c]):null;x.textContent=v==null?'':nis0(v)})});
   const by=new Map(rows.map(r=>[r.i,r]));box.querySelectorAll('[data-sum]').forEach(e=>{const r=by.get(e.closest('.li').dataset.i)||{},v=expOf(k,r);e.textContent=v!=null?nis0(v):r.up!=null?'חסרה כמות':r.q!=null?'חסר מחיר':'';e.classList.toggle('miss',v==null)});
   return {rows,bad}};
  const save=()=>{clearTimeout(timer);if(!dirty)return true;const {rows,bad}=calcRead(k,box);if(bad){st('לא נשמר: יש תא עם סכום שאינו מספר',1);return false}
