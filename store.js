@@ -44,7 +44,7 @@ function graphStore(C,token){
 /* The draft: changes stay in this page only. */
 function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
 /* ---------- the schedule (D-010): standard length of each stage in months, and what follows from it ---------- */
-const STD={'תכנון ראשוני':3,'אומדן ותקציב':1,'גרמושקה':1,'ועדה':2,'תכנון מפורט והיתר':4,'הצעת מחיר לביצוע':1.5};
+const STD={'אפיון':1,'תכנון ראשוני':3,'אומדן ותקציב':1,'גרמושקה':1,'ועדה':2,'תכנון מפורט והיתר':4,'הצעת מחיר לביצוע':1.5};
 const isoOf=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 /* 31.1 + a month = the last day of February; half a month = 15 days */
 function addM(x,m){const d=new Date(x+'T12:00'),w=Math.trunc(m),n=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+w);d.setDate(Math.min(n,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));d.setDate(d.getDate()+Math.round((m-w)*30));return isoOf(d)}
