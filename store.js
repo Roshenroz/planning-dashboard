@@ -14,10 +14,11 @@ function applyChange(doc,ch,who,at){
   // drop = the proposal this change answers (approved with a patch, or rejected with an empty one); two people cannot answer the same one
   if(ch.drop){const n=(doc.sugg||[]).filter(s=>s.id!==ch.drop);if(n.length===(doc.sugg||[]).length)throw new Error('ההצעה הזו כבר טופלה');doc.sugg=n}
   const f=doc.fams.find(x=>x.id===ch.id);if(!f)throw new Error('המשפחה לא נמצאה בקובץ');
+  for(const k in TPL)if(ch.patch[k]&&!same(f[k],ch.base[k])){const m=mergeRows(calcRows({[k]:ch.base[k]},k),ch.patch[k],calcRows(f,k),ch.force);if(m)ch={...ch,base:{...ch.base,[k]:f[k]??null},patch:{...ch.patch,[k]:m}}}
   const keys=Object.keys(ch.patch).filter(k=>!same(ch.patch[k],ch.base[k]));
   const bad=keys.filter(k=>!same(val(f,k),ch.base[k])&&!same(val(f,k),ch.patch[k]));
   if(bad.length&&!ch.force)throw new Conflict(bad,structuredClone(f),doc.log.filter(l=>l.id===ch.id&&bad.includes(l.field)).at(-1));
-  for(const k of keys){if(same(val(f,k),ch.patch[k]))continue;doc.log.push({at,who,id:ch.id,field:k,old:slim(k,val(f,k),ch.patch[k]),new:slim(k,ch.patch[k],val(f,k))});f[k]=ch.patch[k];f.upd=at.slice(0,10)}
+  for(const k of keys){if(same(val(f,k),ch.patch[k]))continue;const e={at,who,id:ch.id,field:k,old:slim(k,val(f,k),ch.patch[k]),new:slim(k,ch.patch[k],val(f,k))};k in TPL?logCalc(doc.log,e):doc.log.push(e);f[k]=ch.patch[k];f.upd=at.slice(0,10)}
   return doc;
 }
 async function saveChange(store,ch,who){
@@ -84,9 +85,9 @@ const TPL={
   ...G('מתח נמוך',...['מערכת אבטחה','מערכת מצלמות','מערכת תקשורת','מערכת סאונד'].map(x=>x+"|קומפ'")),
   ...G('מעבר בית',...['הדברה','הובלה',"ביטוח תכולה וצד ג'",'קרטונים','בדק בית','ניקיון'].map(x=>x+"|קומפ'")),
   ...G('תשתית עירונית',...['חשמל','מים','ביוב','בזק/HOT'].map(x=>x+"|קומפ'"))].map(([g,d,u])=>({g,d,u}))};
-const RK=['g','w','d','u','q','up','e','k','a','pd','n'], tidy=r=>Object.fromEntries(RK.filter(k=>r[k]!=null&&r[k]!=='').map(k=>[k,r[k]]));
-for(const k in TPL)TPL[k]=TPL[k].map(tidy);
-const cent=x=>Math.round(x*100)/100, calcRows=(f,k)=>f[k]||TPL[k];
+const RK=['i','g','w','d','u','q','up','e','k','a','pd','n'], tidy=r=>Object.fromEntries(RK.filter(k=>r[k]!=null&&r[k]!=='').map(k=>[k,r[k]]));
+for(const k in TPL)TPL[k]=TPL[k].map((r,n)=>tidy({i:'t'+n,...r}));      // i: the line's own id, so that two people can work in one table
+const cent=x=>Math.round(x*100)/100, calcRows=(f,k)=>f[k]?f[k].map((r,n)=>r.i?r:tidy({i:'x'+n,...r})):TPL[k];
 const filled=r=>['q','up','e','k','a','pd'].some(k=>r[k]!=null)||!!r.n;
 const expOf=(k,r)=>k==='calcF'?(r.q!=null&&r.up!=null?cent(r.q*r.up):null):r.k??r.e??null;            // Quanto tightens the estimate, line by line
 /* null = nothing typed yet, which is not the same as zero */
@@ -94,4 +95,19 @@ const sumBy=(rows,fn)=>{const x=rows.map(fn).filter(v=>v!=null);return x.length?
 const calcSum=(f,k)=>({exp:sumBy(calcRows(f,k),r=>expOf(k,r)),agr:sumBy(calcRows(f,k),r=>r.a),paid:sumBy(calcRows(f,k),r=>r.pd),est:k==='calcF'?null:sumBy(calcRows(f,k),r=>r.e),qua:calcRows(f,k).some(r=>r.k!=null)?sumBy(calcRows(f,k),r=>r.k??r.e):null});
 /* the history keeps only the lines that changed, not the whole calculator every time */
 const slim=(k,v,other)=>k in TPL&&v?v.filter(r=>!(other||TPL[k]).some(o=>same(o,r))):v;
-if(typeof module!=='undefined')module.exports={TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,Conflict};
+/* Two people in the same table: cell by cell. mine wins only where the other one did not touch the same cell (or when force) */
+function mergeRows(base,mine,theirs,force){
+  const by=l=>new Map(l.map(r=>[r.i,r])),B=by(base),M=by(mine),T=by(theirs),out=[];
+  for(const t of theirs){const b=B.get(t.i),m=M.get(t.i);
+    if(!m){if(!b||!same(t,b))out.push(t);continue}
+    const r={};for(const x of RK){const v=same(m[x],b?.[x])?t[x]:m[x];if(!force&&!same(m[x],b?.[x])&&!same(t[x],b?.[x])&&!same(t[x],m[x]))return null;r[x]=v}
+    out.push(tidy(r))}
+  mine.forEach((m,n)=>{if(T.has(m.i)||(B.has(m.i)&&same(m,B.get(m.i))))return;const at=out.findIndex(r=>r.i===mine[n-1]?.i);out.splice(at<0?out.length:at+1,0,m)});
+  return out;
+}
+/* typing in a table saves every few seconds: one person's changes within half an hour stay one line in the history */
+function logCalc(log,e){const p=log.at(-1);
+  if(!p||p.id!==e.id||p.field!==e.field||p.who!==e.who||new Date(e.at)-new Date(p.at)>18e5)return log.push(e);
+  const ids=(...l)=>new Set(l.flatMap(x=>x||[]).map(r=>r.i)),c=ids(e.old,e.new),had=ids(p.old,p.new),more=(e.old||[]).filter(r=>!had.has(r.i));
+  p.new=[...(p.new||[]).filter(r=>!c.has(r.i)),...(e.new||[])];p.old=p.old||more.length?[...(p.old||[]),...more]:null;p.at=e.at}
+if(typeof module!=='undefined')module.exports={mergeRows,TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,Conflict};

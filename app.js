@@ -111,31 +111,49 @@ function budT(f){const L=lines(f),known=L.map(l=>plan(f,l)).filter(x=>x!=null),t
  return money(f)+`<div class="scr"><table class="wide"><thead><tr><th>שלב</th><th>הערכה</th><th>קוואנטו</th><th>שינוי</th><th>תקציב</th><th>אחוז</th><th>הסכם</th><th>שולם / בפועל</th></tr></thead><tbody>${L.map(l=>{const a=plan(f,l),o=est(f,l),b=qua(f,l),x=cs[l]||{};
   return `<tr><td>${LN(l)}${x.exp==null&&a!=null&&l!='גנטיקה'?'<div class="sub">סכום כללי, בלי פירוט</div>':''}</td><td class="n">${c(o)}</td><td class="n">${l=='בנייה'&&b==null?'<span class="sub">עוד לא</span>':c(b)}</td><td class="n">${o!=null&&b!=null?sgn(b-o):''}</td><td class="n"><b>${a==null?miss:nis0(a)}</b></td><td class="n">${a!=null&&tot?Math.round(a/tot*100)+'%':''}</td><td class="n">${c(x.agr)}</td><td class="n">${c(x.paid)}</td></tr>`}).join('')}</tbody>
  <tfoot><tr><td>${known.length<L.length?'סה"כ ידוע':'סה"כ'}</td><td class="n"></td><td></td><td></td><td class="n">${known.length?nis0(tot):miss}</td><td></td><td class="n">${sum('agr')}</td><td class="n">${sum('paid')}</td></tr></tfoot></table></div>
- ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">כל הסכומים כוללים מע"מ. התקציב של כל שלב מגיע מהמחשבון שלו. בבינוי, מרגע שיש קוואנטו הוא קובע במקום ההערכה.${L.includes('גנטיקה')?' הגנטיקה מחושבת מהעלויות שבלשונית "יועצים".':''}</p>`}
+ ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">כל הסכומים כוללים מע"מ. התקציב של כל שלב מגיע מהטבלה שלו. בבינוי, מרגע שיש קוואנטו הוא קובע במקום ההערכה.${L.includes('גנטיקה')?' הגנטיקה מחושבת מהעלויות שבלשונית "יועצים".':''}</p>`}
 /* key, title, kind (t text, n number), column width in the edit form */
 const COL={calcP:[['w','בעל מקצוע / יועץ','t','1.3fr'],['d','תיאור','t','1.7fr'],['e','צפי','n','.8fr'],['a','הסכם','n','.8fr'],['pd','תשלום','n','.8fr'],['n','הערות','t','1.2fr']],
  calcB:[['d','סעיף','t','1.6fr'],['e','הערכה','n','.8fr'],['k','קוואנטו','n','.8fr'],['pd','בפועל','n','.8fr'],['n','הערות','t','1.6fr']],
  calcF:[['d','תיאור','t','1.7fr'],['u',"יח'",'t','.6fr'],['q','כמות','n','.5fr'],['up','מחיר יחידה','n','.8fr'],['pd','בפועל','n','.8fr'],['n','הערות','t','1.2fr']]};
 const groups=rows=>[...new Set(rows.map(r=>r.g))];
-function calcV(k){return f=>{const rows=calcRows(f,k),t=calcSum(f,k),C=COL[k],old=plan(f,CALC[k][1]),part=k=='calcB'&&t.qua!=null?rows.filter(r=>r.e!=null&&r.k==null).length:0;
- const cell=(r,c)=>c[2]=='n'?`<td class="n">${r[c[0]]==null?'':c[0]=='q'?r.q.toLocaleString('he-IL'):nis0(r[c[0]])}</td>`:`<td>${esc(r[c[0]]||'')}</td>`;
- const head=k=='calcF'?[...C.slice(0,4),['sum','סה"כ','n'],...C.slice(4)]:C;
- return `<p class="big">${k=='calcB'?'תקציב':'צפי'}: <b>${t.exp==null?'עוד לא מולא':nis0(t.exp)}</b>${t.qua!=null&&t.est!=null?` · הערכה: ${nis0(t.est)} · שינוי אחרי קוואנטו: ${sgn(t.qua-t.est)}`:''}${t.agr!=null?` · הסכם: <b>${nis0(t.agr)}</b>`:''}${t.paid!=null?` · ${k=='calcP'?'תשלום':'בפועל'}: <b>${nis0(t.paid)}</b>`:''}</p>
- ${t.exp==null&&old!=null?`<p class="sub">עד שהמחשבון ימולא, הסיכום משתמש בסכום הכללי שהוזן: ${nis0(old)}.</p>`:''}${part?`<p class="miss">${part==1?'לסעיף אחד':'ל-'+part+' סעיפים'} אין עדיין קוואנטו, ושם נספרת ההערכה.</p>`:''}
- ${groups(rows).map(g=>{const all=rows.filter(r=>r.g===g),on=all.filter(filled),off=all.filter(r=>!filled(r)),s=sumBy(all,r=>expOf(k,r));
-  return `<section class="cg"><h4>${k=='calcB'?'סעיפים':esc(g)}${s!=null&&k!='calcB'?` <span class="sub">${nis0(s)}${t.exp?`, ${Math.round(s/t.exp*100)}%`:''}</span>`:''}</h4>
-  ${on.length?`<div class="scr"><table class="wide"><thead><tr>${head.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${on.map(r=>`<tr>${head.map(c=>c[0]=='sum'?`<td class="n">${expOf(k,r)!=null?nis0(expOf(k,r)):r.up!=null?'<span class="miss">חסרה כמות</span>':r.q!=null?'<span class="miss">חסר מחיר</span>':''}</td>`:cell(r,c)).join('')}</tr>`).join('')}</tbody></table></div>`:''}
-  ${off.length?`<p class="sub">${on.length?'עוד לא מולאו: ':''}${off.map(r=>esc([r.w,r.d].filter(Boolean).join(', '))).join(' · ')}</p>`:''}</section>`}).join('')}`}}
-const calcR=(k,g,r={})=>`<div class="li cr ${k}" data-g="${esc(g)}">${COL[k].map(c=>`<label><span>${c[1]}</span><input data-c="${c[0]}" value="${esc(r[c[0]]??'')}" ${c[2]=='n'?'inputmode="decimal"':''}></label>`).join('')}<button type="button" class="lnk del">הסרה</button></div>`;
-const calcF=k=>f=>`<p class="sub">סכומים כולל מע"מ. אפשר לשנות שם של סעיף, להוסיף ולהסיר. סעיף שלא רלוונטי אפשר פשוט להשאיר ריק.</p>${groups([...TPL[k],...calcRows(f,k)]).map(g=>`<fieldset class="cg" data-gr="${esc(g)}"><legend>${k=='calcB'?'סעיפים':esc(g)} <span class="sub"></span></legend><div class="cr hd ${k}" aria-hidden="true">${COL[k].map(c=>`<span>${c[1]}</span>`).join('')}<span></span></div>${calcRows(f,k).filter(r=>r.g===g).map(r=>calcR(k,g,r)).join('')}<button type="button" class="lnk" data-add>הוספת סעיף</button></fieldset>`).join('')}<p class="big tot"></p>`;
-function calcRead(k,fm,soft){return [...fm.querySelectorAll('.li.cr')].map(el=>{const r={g:el.dataset.g};
- COL[k].forEach(c=>{const v=el.querySelector(`[data-c=${c[0]}]`).value.trim();if(c[2]!='n')r[c[0]]=v;else try{r[c[0]]=num(v)}catch(e){if(!soft)throw e}});return tidy(r)}).filter(r=>Object.keys(r).some(x=>x!='g'&&x!='u'))}
-const calcM=k=>(g,fm,f)=>{const rows=calcRead(k,fm),bad=rows.find(r=>!r.d&&!r.w);if(bad)throw new Error('יש סעיף עם סכום ובלי שם, תחת '+bad.g);return {[k]:!f[k]&&JSON.stringify(rows)==JSON.stringify(TPL[k])?null:rows}};
-const calcI=k=>fm=>{const upd=()=>{const rows=calcRead(k,fm,1),s=x=>sumBy(x,r=>expOf(k,r));fm.querySelectorAll('[data-gr]').forEach(e=>{const v=s(rows.filter(r=>r.g===e.dataset.gr));e.querySelector('legend .sub').textContent=v==null?'':nis0(v)});
-  const v=s(rows);fm.querySelector('.tot').textContent=(k=='calcB'?'תקציב: ':'צפי: ')+(v==null?'עוד לא מולא':nis0(v))}; 
- fm.addEventListener('input',upd);fm.addEventListener('click',e=>{const a=e.target.closest('[data-add]'),d=e.target.closest('.del');if(d)d.closest('.li')?.remove();
-  if(a){a.insertAdjacentHTML('beforebegin',calcR(k,a.closest('[data-gr]').dataset.gr));a.previousElementSibling.querySelector('input').focus()}if(a||d)upd()});upd()};
-const calcPart=k=>[CALC[k][0],{view:calcV(k),form:calcF(k),make:calcM(k),init:calcI(k)}];
+const shown=(c,v)=>v==null?'':c[2]=='n'?Number(v).toLocaleString('en-US',{maximumFractionDigits:2}):v;
+const calcR=(k,r)=>`<div class="li cr ${k}" data-i="${esc(r.i)}">${COL[k].map(c=>`<label class="${c[2]}"><span>${c[1]}</span><input data-c="${c[0]}" value="${esc(shown(c,r[c[0]]))}" ${c[2]=='n'?'inputmode="decimal"':`title="${esc(r[c[0]]||'')}"`} autocomplete="off"></label>${c[0]=='up'?'<div class="sm"><span>סה"כ</span><b data-sum></b></div>':''}`).join('')}<button type="button" class="lnk rm" aria-label="הסרת הסעיף" title="הסרת הסעיף">×</button></div>`;
+/* the table itself is the place to type, like the workbook: no edit button and no form; it saves by itself */
+const calcV=k=>f=>{const rows=calcRows(f,k),hd=COL[k].flatMap(c=>c[0]=='up'?[c[1],'סה"כ']:[c[1]]);
+ return `<div class="calc" data-k="${k}"><div class="tot"><span class="big" data-tot></span><span class="sv" role="status">מקלידים ישירות בטבלה, והשמירה אוטומטית. סכומים כולל מע"מ.</span></div><p class="miss" data-part></p>
+ ${groups([...TPL[k],...rows]).map(g=>`<section class="cg" data-gr="${esc(g)}"><h4>${k=='calcB'?'סעיפים':esc(g)} <span class="sub"></span></h4><div class="cr hd ${k}" aria-hidden="true">${hd.map(x=>`<span>${x}</span>`).join('')}<span></span></div>${rows.filter(r=>r.g===g).map(r=>calcR(k,r)).join('')}<button type="button" class="lnk" data-add>הוספת סעיף</button></section>`).join('')}</div>`};
+let flush=null,pend=0,saving=Promise.resolve();
+function calcRead(k,box){let bad=0;const rows=[...box.querySelectorAll('.li.cr')].map(el=>{const r={i:el.dataset.i,g:el.closest('[data-gr]').dataset.gr};
+  COL[k].forEach(c=>{const x=el.querySelector(`[data-c=${c[0]}]`),v=x.value.trim();x.classList.remove('bad');if(c[2]!='n')r[c[0]]=v;else try{r[c[0]]=num(v)}catch(e){bad++;x.classList.add('bad')}});return tidy(r)}).filter(r=>Object.keys(r).some(x=>!['i','g','u'].includes(x)));
+ return {rows,bad}}
+const calcLive=k=>(f,root)=>{const box=root.querySelector('.calc'),st=(t,e)=>{const x=box.querySelector('.sv');x.textContent=t;x.classList.toggle('miss',!!e)};let base=f[k]??null,timer=0,dirty=false;
+ const upd=()=>{const {rows,bad}=calcRead(k,box),t=calcSum({[k]:rows},k),old=plan({...f,[k]:null},CALC[k][1]);
+  box.querySelector('[data-tot]').textContent=`${k=='calcB'?'תקציב':'צפי'}: ${t.exp==null?'עוד לא מולא':nis0(t.exp)}`+(t.qua!=null&&t.est!=null?` · הערכה: ${nis0(t.est)} · שינוי: ${sgn(t.qua-t.est)}`:'')+(t.agr!=null?` · הסכם: ${nis0(t.agr)}`:'')+(t.paid!=null?` · ${k=='calcP'?'תשלום':'בפועל'}: ${nis0(t.paid)}`:'');
+  const part=t.qua!=null?rows.filter(r=>r.e!=null&&r.k==null).length:0;
+  box.querySelector('[data-part]').textContent=part?`${part==1?'לסעיף אחד':'ל-'+part+' סעיפים'} אין עדיין קוואנטו, ושם נספרת ההערכה.`:t.exp==null&&old!=null?`עד שהטבלה תמולא, הסיכום משתמש בסכום הכללי שהוזן: ${nis0(old)}.`:'';
+  box.querySelectorAll('[data-gr]').forEach(e=>{const v=sumBy(rows.filter(r=>r.g===e.dataset.gr),r=>expOf(k,r));e.querySelector('h4 .sub').textContent=v==null||k=='calcB'?'':nis0(v)+(t.exp?`, ${Math.round(v/t.exp*100)}%`:'')});
+  const by=new Map(rows.map(r=>[r.i,r]));box.querySelectorAll('[data-sum]').forEach(e=>{const r=by.get(e.closest('.li').dataset.i)||{},v=expOf(k,r);e.textContent=v!=null?nis0(v):r.up!=null?'חסרה כמות':r.q!=null?'חסר מחיר':'';e.classList.toggle('miss',v==null)});
+  return {rows,bad}};
+ const save=()=>{clearTimeout(timer);if(!dirty)return true;const {rows,bad}=calcRead(k,box);if(bad){st('לא נשמר: יש תא עם סכום שאינו מספר',1);return false}
+  dirty=false;editing=false;flush=null;const ch={id:f.id,base:{[k]:base},patch:{[k]:rows}};base=rows;f[k]=rows;pend++;st('בשמירה...');
+  const go=async()=>{for(let n=0;;n++)try{return await saveChange(store,ch,ME)}catch(e){
+    if(e instanceof Conflict){if(ch.force||!confirm(`${e.log?.who||'מישהו אחר'} עדכן/ה את אותו תא בזמן שהקלדת. לשמור את מה שהקלדת?`))throw e;ch.force=true}
+    else if(n>=2||e.status==403||e.status==404)throw e;else await new Promise(r=>setTimeout(r,1500))}};
+  saving=saving.then(go).then(d=>{D=d;TAG=null;pend--;if(!dirty)st(demo?'נשמר בטיוטה הזו בלבד':'נשמר '+hm(new Date()))},async e=>{pend--;const c=e instanceof Conflict;toast(c?'נשאר מה שהאדם השני שמר':'התקציב לא נשמר: '+e.message,1);
+   if(c||!box.isConnected){try{await load();if(!editing)route(1)}catch(_){}}else{base=ch.base[k];dirty=editing=true;flush=save;st('לא נשמר. ננסה שוב בעוד חצי דקה',1);timer=setTimeout(save,30000)}});
+  return true};
+ const touch=()=>{dirty=editing=true;flush=save;st('יש שינויים שעוד לא נשמרו');clearTimeout(timer);timer=setTimeout(save,3000);upd()};
+ box.addEventListener('input',touch);
+ box.addEventListener('change',e=>{const c=COL[k].find(c=>c[0]==e.target.dataset.c);if(c?.[2]=='n')try{e.target.value=shown(c,num(e.target.value))}catch(_){}});
+ box.addEventListener('focusout',e=>{if(!box.contains(e.relatedTarget))save()});
+ box.addEventListener('focusin',e=>{if(e.target.matches('.n input'))e.target.select()});
+ box.addEventListener('keydown',e=>{if(e.key!='Enter'||!e.target.dataset.c)return;e.preventDefault();const l=[...box.querySelectorAll(`[data-c=${e.target.dataset.c}]`)];l[l.indexOf(e.target)+(e.shiftKey?-1:1)]?.focus()});
+ box.addEventListener('click',e=>{const a=e.target.closest('[data-add]'),d=e.target.closest('.rm');
+  if(a){a.insertAdjacentHTML('beforebegin',calcR(k,{i:Date.now().toString(36)+Math.random().toString(36).slice(2,6)}));a.previousElementSibling.querySelector('input').focus()}
+  if(d){const el=d.closest('.li'),n=[...el.querySelectorAll('.n input')].some(x=>x.value.trim());if(n&&!confirm('להסיר את הסעיף עם הסכומים שלו?'))return;el.remove();touch()}});
+ upd()};
+const calcPart=k=>[CALC[k][0],{view:calcV(k),live:calcLive(k)}];
 const r2=x=>Math.round(x*100)/100, sum=a=>r2(a.reduce((x,y)=>x+y,0)), nis0=n=>nis(Math.round(n));
 const openOf=f=>sum(pays(f).filter(isOpen).map(p=>p.left??p.total)), paidOf=f=>r2(sum(pays(f).map(p=>p.total))-openOf(f));
 /* The planning budget against the invoices: a ring (paid, open, left) and what the money was for. Without a budget: the second part only. */
@@ -229,7 +247,7 @@ const FAMC={view:famC,
   form:f=>`<div class="g2">${inp('p1','בן/בת זוג 1',f.p1)}${inp('p2','בן/בת זוג 2',f.p2)}${inp('t1','טלפון 1',f.t1,'dir="ltr"')}${inp('t2','טלפון 2',f.t2,'dir="ltr"')}${inp('m1','מייל 1',f.m1,'type="email" dir="ltr"')}${inp('m2','מייל 2',f.m2,'type="email" dir="ltr"')}${inp('addr','כתובת הנכס',f.addr)}${inp('name','שם משפחה',f.name,'required')}</div>`,make:simple(['p1','p2','t1','t2','m1','m2','addr','name'])};
 const T={
  status:['סטטוס',text('status','סטטוס, שורה לכל נושא',7)],
- budget:['תקציב',{subs:[['סיכום',{view:budT,form:f=>`<p class="sub">סכום כללי לשלב ממלאים רק כשאין עדיין פירוט. אחרי שממלאים את המחשבון, הוא קובע.</p><div class="g2">${STG.map((k,i)=>{const s=calcSum(f,k),e=k=='calcB'?s.est:s.exp;return inp('p'+i,`${CALC[k][0]}: סכום כללי${e!=null?`. לפי המחשבון: ${nis0(e)}`:''}`,f.budget.plan[CALC[k][1]]??'','inputmode="decimal"'+(e!=null?' readonly':''))}).join('')}${inp('qb','קוואנטו: בינוי, סכום כולל'+(calcSum(f,'calcB').qua!=null?'. לפי המחשבון: '+nis0(calcSum(f,'calcB').qua):''),f.budget.quanto['בנייה']??'','inputmode="decimal"'+(calcSum(f,'calcB').qua!=null?' readonly':''))}${inp('qg','קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
+ budget:['תקציב',{subs:[['סיכום',{view:budT,form:f=>`<p class="sub">סכום כללי לשלב ממלאים רק כשאין עדיין פירוט. אחרי שממלאים את הטבלה של השלב, היא קובעת.</p><div class="g2">${STG.map((k,i)=>{const s=calcSum(f,k),e=k=='calcB'?s.est:s.exp;return inp('p'+i,`${CALC[k][0]}: סכום כללי${e!=null?`. לפי הטבלה: ${nis0(e)}`:''}`,f.budget.plan[CALC[k][1]]??'','inputmode="decimal"'+(e!=null?' readonly':''))}).join('')}${inp('qb','קוואנטו: בינוי, סכום כולל'+(calcSum(f,'calcB').qua!=null?'. לפי הטבלה: '+nis0(calcSum(f,'calcB').qua):''),f.budget.quanto['בנייה']??'','inputmode="decimal"'+(calcSum(f,'calcB').qua!=null?' readonly':''))}${inp('qg','קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
   make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(STG.map((k,i)=>[CALC[k][1],num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],...STG.map(calcPart)]}], pay:['תשלומים',{view:payT}],
  sched:['לו"ז',{view:schedT,form:schedF,make:(g,fm,f)=>schedM(f,g)}],
  cons:['יועצים',{parts:[['יועצים',CONS],['גנטיקה',GEN]]}],
@@ -250,15 +268,15 @@ function fam(f){
  const re=()=>{editing=false;route(1)};
  const show=()=>{const [t,o]=T[tab],ps=o.subs?[o.subs[sub]]:o.parts||[[t,o]];app.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==tab));
   $('pan').innerHTML=(o.subs?`<div class="subs" role="group" aria-label="חלקי התקציב">${o.subs.map(([n],i)=>`<button data-sub="${i}" aria-pressed="${i==sub}">${n}</button>`).join('')}</div>`:'')+ps.map(([h,p],i)=>`<section class="pt"><div class="hdr"><h3>${h}</h3>${p.form?`<button class="btn g" id="edit${i||''}">עריכה</button>`:''}</div>${p.view(f)}</section>`).join('');
-  $('pan').querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{sub=+b.dataset.sub;show()});
+  $('pan').querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{if(!leave())return;sub=+b.dataset.sub;show()});
   ps.forEach(([h,p],i)=>{if(p.form)$('edit'+(i||'')).onclick=()=>{if(!leave())return;if($('ed'))fam(f);editing=true;$('pan').innerHTML=`<form id="ed"><h3 class="fh">${h}</h3>${p.form(f)}${acts()}</form>`;
    const del=()=>$('pan').querySelectorAll('.del').forEach(b=>b.onclick=()=>b.closest('.li').remove());del();
    if($('more'))$('more').onclick=()=>{$('rws').insertAdjacentHTML('beforeend',p.row());del();$('rws').lastElementChild.querySelector('input').focus()};
-   wire(re,(g,fm)=>chg(f,p.make(g,fm,f)));p.init?.($('ed'))}})};
+   wire(re,(g,fm)=>chg(f,p.make(g,fm,f)))};p.live?.(f,$('pan'))})};
  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(!leave())return;const o=$('ed');tab=b.dataset.t;o&&!$('pan').contains(o)?fam(f):show()});show();
 }
 const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,val(f,k)])),patch});
-function leave(){if(editing&&!confirm('יש עריכה פתוחה שלא נשמרה. לצאת בלי לשמור?'))return false;editing=false;return true}
+function leave(){if(flush?.())return true;if(editing&&!confirm('יש עריכה פתוחה שלא נשמרה. לצאת בלי לשמור?'))return false;editing=false;flush=null;return true}
 let cur='';
 function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';sub=0;cur=h}h==='approvals'?approvals():f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
 // The browser's own Back leaves an open edit too: ask first, and on "no" stay on the same screen
@@ -287,11 +305,11 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e});
 addEventListener('appinstalled',()=>{ask=null;$('install').hidden=true;if(!/Android/.test(navigator.userAgent))tell(`<h3>הדשבורד הותקן</h3><p>${PIN}</p>`)});
 $('install').hidden=demo||installed();
 $('install').onclick=async()=>{if(!ask)return tell('<h3>התקנת הדשבורד</h3>'+how());const a=ask;ask=null;a.prompt();await a.userChoice};
-addEventListener('beforeunload',e=>{if(editing)e.preventDefault()});
+addEventListener('beforeunload',e=>{flush?.();if(editing||pend)e.preventDefault()});
 
 /* ---------- start ---------- */
-async function load(){const r=await store.read();D=r.doc;TAG=r.tag;S=D.stages;$('asof').textContent=demo?'טיוטה לניסיון: שינויים נשמרים רק עד סגירת הדף':'עודכן '+hm(new Date())}
-async function poll(){if(editing||document.hidden)return;try{const t=await store.tag();if(t!==TAG&&!editing){await load();if(!editing)route(1)}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, הנתונים אולי לא עדכניים'}}
+async function load(){if(pend)await saving;const r=await store.read();D=r.doc;TAG=r.tag;S=D.stages;$('asof').textContent=demo?'טיוטה לניסיון: שינויים נשמרים רק עד סגירת הדף':'עודכן '+hm(new Date())}
+async function poll(){if(editing||pend||document.hidden||document.activeElement?.closest?.('.calc'))return;try{const t=await store.tag();if(t!==TAG&&!editing){await load();if(!editing)route(1)}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, הנתונים אולי לא עדכניים'}}
 function gate(m,btn){app.innerHTML=`<div class="box"><p>${esc(m)}</p>${btn?'<button class="btn" id="login">כניסה עם Microsoft</button>':''}</div>`}
 async function start(){
  if(demo){store=demoStore(window.DEMO);ME='טיוטה';await load();return route()}
