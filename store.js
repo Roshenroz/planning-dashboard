@@ -2,7 +2,7 @@
    file is still that version (If-Match), otherwise try again. */
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
 /* Fields added after the first load: a family without them counts as empty, so opening and saving a form changes nothing. */
-const DEF={exec:'',sched:{}}, val=(f,k)=>f[k]??DEF[k]??null;
+const DEF={exec:'',sched:{},dur:{},began:{}}, val=(f,k)=>f[k]??DEF[k]??null;
 class Conflict extends Error{constructor(fields,theirs,log){super('conflict');this.fields=fields;this.theirs=theirs;this.log=log}}
 /* change = {id, base:{field:value before the edit}, patch:{field:new value}, force} ; id=null adds patch as a new family */
 function applyChange(doc,ch,who,at){
@@ -11,6 +11,8 @@ function applyChange(doc,ch,who,at){
     if(doc.fams.some(f=>f.id===ch.patch.id))throw new Error('מספר הפרויקט הזה כבר קיים');
     doc.fams.push(ch.patch);doc.log.push({at,who,id:ch.patch.id,field:'new',old:null,new:ch.patch.name});return doc;
   }
+  // drop = the proposal this change answers (approved with a patch, or rejected with an empty one); two people cannot answer the same one
+  if(ch.drop){const n=(doc.sugg||[]).filter(s=>s.id!==ch.drop);if(n.length===(doc.sugg||[]).length)throw new Error('ההצעה הזו כבר טופלה');doc.sugg=n}
   const f=doc.fams.find(x=>x.id===ch.id);if(!f)throw new Error('המשפחה לא נמצאה בקובץ');
   const keys=Object.keys(ch.patch).filter(k=>!same(ch.patch[k],ch.base[k]));
   const bad=keys.filter(k=>!same(val(f,k),ch.base[k])&&!same(val(f,k),ch.patch[k]));
@@ -41,4 +43,25 @@ function graphStore(C,token){
 }
 /* The draft: changes stay in this page only. */
 function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
-if(typeof module!=='undefined')module.exports={applyChange,saveChange,demoStore,graphStore,Conflict};
+/* ---------- the schedule (D-010): standard length of each stage in months, and what follows from it ---------- */
+const STD={'תכנון ראשוני':3,'אומדן ותקציב':1,'גרמושקה':1,'ועדה':2,'תכנון מפורט והיתר':4,'הצעת מחיר לביצוע':1.5};
+const isoOf=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+/* 31.1 + a month = the last day of February; half a month = 15 days */
+function addM(x,m){const d=new Date(x+'T12:00'),w=Math.trunc(m),n=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+w);d.setDate(Math.min(n,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));d.setDate(d.getDate()+Math.round((m-w)*30));return isoOf(d)}
+const durOf=(f,s)=>f.dur?.[s]??STD[s]??null;
+/* when the current stage began: typed by a person, otherwise the day the stage was changed in the dashboard */
+function beganOf(f,S,log){const s=S[f.stage],l=(log||[]).filter(x=>x.id===f.id&&x.field==='stage').at(-1);return f.began?.[s]||(l&&l.new===f.stage?isoOf(new Date(l.at)):'')}
+/* Only what is left: each stage starts when the one before it ends. A date typed for a stage replaces the calculation.
+   A stage that is already late ends today at the earliest. guess = the start of the current stage is unknown, so it is counted from today. */
+function forecast(f,S,log,today){
+  if(f.stage==null)return null;
+  let t=today,guess=false,late='';const none=[];
+  const rows=S.map((s,i)=>{const man=f.sched?.[s]||'',dur=durOf(f,s);
+    if(i<f.stage)return {s,dur,man,end:man,state:'done'};
+    if(dur==null&&!man)none.push(s);
+    if(i===f.stage){const b=beganOf(f,S,log),due=man||(b&&dur!=null?addM(b,dur):'');guess=!due;if(due&&due<today)late=due;
+      t=due?(due>today?due:today):addM(today,dur||0);return {s,dur,man,began:b,due,end:t,state:'now'}}
+    const skip=!!man&&man<t;t=man&&!skip?man:addM(t,dur||0);return {s,dur,man,skip,end:t,state:'next'}});
+  return {rows,end:t,guess,late,none};
+}
+if(typeof module!=='undefined')module.exports={forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,Conflict};
