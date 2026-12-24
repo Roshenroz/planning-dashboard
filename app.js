@@ -68,11 +68,12 @@ const area=(n,l,val='',r=4)=>`<label class="w">${l}<textarea name="${n}" rows="$
 const sel=(n,l,opts,val)=>`<label>${l}<select name="${n}">${opts.map(o=>Array.isArray(o)?o:[o,o||'לא צוין']).map(([k,t])=>`<option value="${esc(k)}" ${String(val??'')===String(k)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 const acts=t=>`<div id="cf"></div><div class="act"><button class="btn" type="submit">${t||'שמירה'}</button><button class="btn g" type="button" id="cancel">ביטול</button></div>`;
 const num=x=>{x=String(x).replace(/[,₪\s]/g,'');if(x==='')return null;if(!/^\d+(\.\d+)?$/.test(x))throw new Error('סכום צריך להיות מספר: '+x);return Number(x)};
-const NAMES={status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
+const NAMES={rep:'סיכום למשפחה',status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
 function show1(k,x){
  if(x==null||x==='')return 'ריק';if(k=='stage')return S[x];if(k=='verify')return x?'לאימות':'אומת';if(k=='meet')return meet({meet:x});if(k=='exec')return monthY(x);if(k=='dur')return Object.entries(x).map(([s,m])=>s+': '+months(m)).join('\n')||'לפי הסטנדרט';if(k=='sched'||k=='began')return Object.entries(x).map(([s,d])=>s+': '+dmy(d)).join('\n')||'ריק';
  if(k=='cons')return x.map(c=>[[c.role,c.name].filter(Boolean).join(': '),c.price!=null?nisT(c.price):'',c.state].filter(Boolean).join(', ')).join('\n')||'ריק';
  if(k=='gen')return x.map(g=>[g.what,g.cost!=null?nisT(g.cost):'',g.state].filter(Boolean).join(', ')).join('\n')||'ריק';
+ if(k=='rep')return [monthY(x.m),x.done,x.next&&'מה הלאה: '+x.next,x.need&&'מה צריך: '+x.need,x.sent&&'סומן כנשלח '+dm(x.sent)].filter(Boolean).join('\n');
  if(k in CALC)return x.map(r=>`${[...new Set([r.g,r.w,r.d])].filter(Boolean).join(' · ')}: ${COL[k].filter(c=>c[2]=='n'&&r[c[0]]!=null).map(c=>c[1]+' '+Number(r[c[0]]).toLocaleString('he-IL')).concat(r.n||[]).join(', ')||'ללא סכום'}`).join('\n')||'ריק';
  if(k=='budget')return [...LINES.filter(l=>x.plan[l]!=null).map(l=>`${l}: ${nisT(x.plan[l])}`),...LINES.filter(l=>x.quanto[l]!=null).map(l=>`${l} לפי קוואנטו: ${nisT(x.quanto[l])}`),x.src,x.note].filter(Boolean).join('\n')||'ריק';
  return String(x);
@@ -251,6 +252,57 @@ const famC=f=>`<div class="cds">${card(esc(f.p1||'בן/בת זוג 1'),'',f.t1,f
 const proC=f=>f.cons.length?`<div class="cds">${f.cons.map(c=>card(c.role?esc(c.role):'<span class="miss">תפקיד חסר</span>',c.name?esc(c.name):'<span class="miss">שם חסר</span>',proX(c,'tel'),proX(c,'mail'))).join('')}</div>`:'<p>עוד לא נרשמו אנשי מקצוע לפרויקט הזה.</p>';
 const FAMC={view:famC,
   form:f=>`<div class="g2">${inp('p1','בן/בת זוג 1',f.p1)}${inp('p2','בן/בת זוג 2',f.p2)}${inp('t1','טלפון 1',f.t1,'dir="ltr"')}${inp('t2','טלפון 2',f.t2,'dir="ltr"')}${inp('m1','מייל 1',f.m1,'type="email" dir="ltr"')}${inp('m2','מייל 2',f.m2,'type="email" dir="ltr"')}${inp('addr','כתובת הנכס',f.addr)}${inp('name','שם משפחה',f.name,'required')}</div>`,make:simple(['p1','p2','t1','t2','m1','m2','addr','name'])};
+/* ---------- the monthly summary for the family (D-015) ----------
+   Drawn as one picture, so what is seen here is exactly what is sent. Only what a person wrote or ticked goes in; internal fields never do.
+   Nothing is sent from here: the button hands the picture to the user's own WhatsApp, and the person picks the group and sends. */
+let repAsk='',repMon='';
+const repOf=f=>{const m=repMon||iso().slice(0,7);return f.rep?.m===m?f.rep:{m,done:'',next:f.next||'',need:'',exec:!!f.exec,meet:true,bud:false}};
+const repV=f=>{const r=repOf(f),t=(n,l,h)=>`<label>${l}<textarea name="${n}" rows="${h}" maxlength="700">${esc(r[n])}</textarea></label>`,c=(n,l)=>`<label class="ck"><input type="checkbox" name="${n}" ${r[n]?'checked':''}>${l}</label>`;
+ return `<div class="rep"><form id="ed"><label>חודש<input type="month" name="m" value="${esc(r.m)}" required></label>
+ ${t('done','מה נעשה החודש, שורה לכל נושא',5)}${f.status?'<button type="button" class="lnk" id="rst">להביא את שורות הסטטוס לעריכה</button>':''}${t('next','מה הלאה',3)}${t('need','מה אנחנו צריכים מכם',3)}
+ <fieldset><legend>להציג גם</legend>${c('exec','צפי יציאה לביצוע')}${soon(f)?c('meet','הפגישה הקרובה'):''}${c('bud','תקציב לפי שלבים')}</fieldset>
+ <div id="cf"></div><div class="act"><button class="btn g" type="submit">שמירה</button><button class="btn g" type="button" id="cancel">ביטול השינויים</button></div></form>
+ <div><div class="act top0"><button class="btn" type="button" id="rsend">שליחה לווטסאפ</button><button class="btn g" type="button" id="rdown">הורדה</button></div>
+ <p class="sub" id="rst8">${r.sent?`סומן כנשלח ב-${dm(r.sent)} על ידי ${esc(r.by||'')}`:'עוד לא סומן כנשלח'}</p>${repAsk===f.id+r.m?'<div class="conf"><b>הסיכום נשלח למשפחה?</b><br><button type="button" class="btn" id="rmark">כן, לסמן כנשלח</button> <button type="button" class="btn g" id="rno">עוד לא</button></div>':''}
+ ${f.verify?'<p class="miss">השלב של המשפחה עוד לא אומת. כדאי לאמת לפני השליחה.</p>':''}<canvas id="rcv" role="img" aria-label="תצוגת הסיכום כפי שהמשפחה תראה אותו"></canvas></div></div>`};
+const lns=t=>String(t||'').split('\n').map(x=>x.trim()).filter(Boolean);
+function repDraw(cv,f,r){
+ const W=1080,P=72,x=cv.getContext('2d'),F=(s,b)=>`${b?700:400} ${s}px "Ezer Alchemist",Assistant,"Segoe UI",Arial,sans-serif`;
+ const go=draw=>{let y=0;x.direction='rtl';x.textAlign='right';x.textBaseline='alphabetic';
+  const box=(c,a,b,w,h)=>{if(draw){x.fillStyle=c;x.fillRect(a,b,w,h)}};
+  const wrap=(t,w)=>{const o=[];let l='';for(let k of t.split(/\s+/)){while(x.measureText(k).width>w){let n=k.length;while(x.measureText(k.slice(0,n)).width>w)n--;if(l){o.push(l);l=''}o.push(k.slice(0,n));k=k.slice(n)}const j=l?l+' '+k:k;if(x.measureText(j).width>w){o.push(l);l=k}else l=j}if(l)o.push(l);return o};
+  const put=(t,s,c,{b=0,in:i=0,lh=1.4}={})=>{x.font=F(s,b);for(const l of wrap(t,W-2*P-i)){y+=s*lh;if(draw){x.fillStyle=c;x.fillText(l,W-P-i,y-s*.3)}}};
+  box('#FFFFFF',0,0,W,cv.height);box('#262E40',0,0,W,330);box('#9C4E3F',0,330,W,10);
+  y=48;put('רושנרוז · תכנון ביצוע',30,'#F1ECE5');put('משפחת '+f.name,66,'#FFFFFF',{b:1});put('סיכום חודשי, '+monthY(r.m),38,'#F1ECE5');
+  y=376;const n=S.length,g=8,w=(W-2*P-g*(n-1))/n;
+  if(f.stage!=null){for(let i=0;i<n;i++)box(i<f.stage?'#7086A8':i===f.stage?'#262E40':'#D3D7E0',W-P-(i+1)*w-i*g,y,w,14);y+=28;put('השלב הנוכחי: '+S[f.stage],38,'#262E40',{b:1});put(`שלב ${f.stage+1} מתוך ${n}`,28,'#5C6B89')}
+  const sec=(h,l)=>{if(!l.length)return;y+=34;put(h,36,'#9C4E3F',{b:1});y+=4;for(const t of l){const y0=y;put(t,32,'#262E40',{in:30});box('#7086A8',W-P-12,y0+22,12,12);y+=6}};
+  sec('מה נעשה החודש',lns(r.done));sec('מה הלאה',lns(r.next));sec('מה אנחנו צריכים מכם',lns(r.need));
+  if(r.meet&&soon(f))sec('הפגישה הקרובה',[meet(f)]);
+  if(r.exec&&execM(f))sec('צפי יציאה לביצוע',[monthY(execM(f))+(f.exec?'':' (הערכה)')]);
+  if(r.bud){const L=lines(f).map(l=>[l,plan(f,l)]).filter(a=>a[1]!=null);if(L.length)sec('תקציב, כולל מע"מ',[...L.map(a=>a[0]+': '+nis0(a[1])),'סה"כ: '+nis0(cent(L.reduce((a,b)=>a+b[1],0)))])}
+  y+=44;box('#F1ECE5',0,y,W,110);y+=22;put('יש שאלה? אפשר לכתוב לנו כאן בקבוצה.',30,'#262E40');return Math.max(y+44,900)};
+ cv.width=W;cv.height=100;const h=Math.ceil(go(false));cv.height=h;go(true)}
+const repL=(f,root)=>{const fm=root.querySelector('#ed'),cv=root.querySelector('#rcv'),r0=repOf(f);
+ const get=()=>{const v=n=>fm.elements[n];return {m:v('m').value||r0.m,done:v('done').value.trim(),next:v('next').value.trim(),need:v('need').value.trim(),exec:v('exec').checked,meet:v('meet')?v('meet').checked:r0.meet,bud:v('bud').checked}};
+ const draw=()=>repDraw(cv,f,get()),re=()=>{editing=false;route(1)},same0=()=>{const a=get();return ['m','done','next','need','exec','meet','bud'].every(k=>a[k]===r0[k])};
+ const body=()=>{const a=get();return {...a,...(same0()&&r0.sent&&{sent:r0.sent,by:r0.by})}};
+ draw();document.fonts?.ready.then(()=>cv.isConnected&&draw());
+ fm.addEventListener('input',e=>{if(e.target.name==='m'){if(!/^\d{4}-\d\d$/.test(e.target.value))return;if(!editing||confirm('יש שינויים שלא נשמרו. לעבור חודש בלי לשמור?')){repMon=e.target.value;return re()}e.target.value=r0.m;return}editing=true;draw()});
+ wire(re,()=>chg(f,{rep:body()}));
+ if($('rst'))$('rst').onclick=()=>{const d=fm.elements.done;d.value=[d.value.trim(),f.status].filter(Boolean).join('\n').slice(0,700);editing=true;draw();d.focus()};
+ const png=()=>new Promise((y,n)=>cv.toBlob(b=>b?y(b):n(Error('התמונה לא נוצרה')),'image/png')),name=()=>`סיכום ${monthY(get().m)} - משפחת ${f.name}.png`.replace(/[\\/:*?"<>|]/g,' ');
+ const down=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(await png());a.download=name();a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)};
+ const after=()=>{repAsk=f.id+get().m;if(editing)fm.requestSubmit();else re()};
+ $('rdown').onclick=()=>down().catch(e=>toast(e.message,1));
+ $('rsend').onclick=async()=>{if(!get().done&&!confirm('עוד לא נכתב מה נעשה החודש. לשלוח בכל זאת?'))return;draw();
+  const wa=(h,l)=>tell(`<h3>${h}</h3><ol>${l.map(x=>`<li>${x}</li>`).join('')}</ol><p><a class="btn" href="https://web.whatsapp.com/" target="_blank" rel="noopener">פתיחת ווטסאפ</a></p>`),grp=`בוחרים את הקבוצה של <b>משפחת ${esc(f.name)}</b>`;
+  try{if(matchMedia('(pointer:coarse)').matches){const file=new File([await png()],name(),{type:'image/png'});if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]})}catch(e){if(e.name==='AbortError')return;throw e}return after()}}
+   try{await navigator.clipboard.write([new ClipboardItem({'image/png':png()})]);wa('הסיכום הועתק',['פותחים את הווטסאפ',grp,'לוחצים Ctrl+V, בודקים ושולחים'])}
+   catch(e){await down();wa('הסיכום ירד למחשב',['פותחים את הווטסאפ',grp,'מצרפים את התמונה מתיקיית ההורדות, בודקים ושולחים'])}
+   after()}catch(e){toast(e.message||'השליחה לא הצליחה',1)}};
+ const mark=async()=>{const ch=chg(f,{rep:{...body(),sent:iso(),by:ME}});try{D=await saveChange(store,ch,ME);TAG=null;repAsk='';toast(demo?'נשמר בטיוטה הזו בלבד':'סומן כנשלח');re()}catch(e){toast(e instanceof Conflict?'מישהו עדכן את הסיכום בינתיים. כדאי ללחוץ רענון':e.message,1)}};
+ if($('rmark')){$('rmark').onclick=mark;$('rno').onclick=()=>{repAsk='';re()}}};
 const T={
  status:['סטטוס',text('status','סטטוס, שורה לכל נושא',7)],
  budget:['תקציב',{subs:[['סיכום',{view:budT,form:f=>`<p class="sub">סכום כללי לשלב ממלאים רק כשאין עדיין פירוט. אחרי שממלאים את הטבלה של השלב, היא קובעת.</p><div class="g2">${STG.map((k,i)=>{const s=calcSum(f,k),e=k=='calcB'?s.est:s.exp;return inp('p'+i,`${CALC[k][0]}: סכום כללי${e!=null?`. לפי הטבלה: ${nis0(e)}`:''}`,f.budget.plan[CALC[k][1]]??'','inputmode="decimal"'+(e!=null?' readonly':''))}).join('')}${inp('qb','קוואנטו: בינוי, סכום כולל'+(calcSum(f,'calcB').qua!=null?'. לפי הטבלה: '+nis0(calcSum(f,'calcB').qua):''),f.budget.quanto['בנייה']??'','inputmode="decimal"'+(calcSum(f,'calcB').qua!=null?' readonly':''))}${inp('qg','קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
@@ -258,6 +310,7 @@ const T={
  sched:['לו"ז',{view:schedT,form:schedF,make:(g,fm,f)=>schedM(f,g)}],
  cons:['יועצים',{parts:[['יועצים',CONS],['גנטיקה',GEN]]}],
  contact:['פרטי קשר',{parts:[['המשפחה',FAMC],['אנשי מקצוע',{...CONS,view:proC}]]}],
+ rep:['סיכום למשפחה',{view:repV,live:repL}],
  note:['מקור ולבדיקה',text('note','מקור ולבדיקה',5)],
  log:['היסטוריה',{view:hist}]};
 let tab='status',sub=0;

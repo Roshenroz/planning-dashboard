@@ -85,9 +85,11 @@ h1 button{background:none;border:0;padding:0;font:inherit;color:inherit}.flt{dis
 header{position:sticky;top:0;z-index:5}html{scroll-padding-top:calc(var(--end,0px) + 60px)}.fix{background:var(--bg)}.who{display:none;margin-inline-start:auto;align-self:center;font-weight:700}
 @media(min-width:801px){.fix{position:sticky;top:var(--fx,0px);z-index:4}.fix.sm0 .who{display:block}}
 .cd{position:relative}.cd:has(.av){min-height:94px;padding-inline-end:82px}.av{position:absolute;inset-inline-end:14px;top:14px;border-radius:50%;object-fit:cover}
+.rep{display:grid;grid-template-columns:minmax(280px,1fr) minmax(300px,480px);gap:28px;align-items:start}.rep form{display:grid;gap:12px}.rep textarea,.rep input[type=month]{width:100%}.rep fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 14px 12px}.ck{display:flex;gap:8px;align-items:center;padding:4px 0}.ck input{width:auto}.rep canvas{width:100%;height:auto;border:1px solid var(--edge);border-radius:6px;display:block;margin-top:10px}.top0{margin-top:0}.rep #rst{justify-self:start}#dlgt a.btn{display:inline-block;text-decoration:none}
+@media(max-width:800px){.rep{grid-template-columns:1fr}}
 </style></head><body>
 <header><div class="in"><h1><button id="ttl" title="למסך הראשי">תכנון ביצוע</button></h1><button id="apr" disabled>דברים לאישור<span id="aprn" hidden></span></button><small id="asof"></small><small id="who"></small><nav aria-label="ניווט"><button id="home" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg>בית</button><button id="back" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>חזרה</button><button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>רענון</button><button id="install" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>התקנה</button></nav></div></header><main class="in" id="app"></main>
 <div id="toast" role="status"></div>
 <dialog id="dlg"><div id="dlgt"></div><form method="dialog"><button class="btn">הבנתי</button></form></dialog>
-<script src="config.js?v=20261224-143614"></script><script src="vendor/msal-browser.min.js"></script>
-<script src="store.js?v=20261224-143614"></script><script src="app.js?v=20261224-143614"></script></body></html>
+<script src="config.js?v=20261224-150116"></script><script src="vendor/msal-browser.min.js"></script>
+<script src="store.js?v=20261224-150116"></script><script src="app.js?v=20261224-150116"></script></body></html>
