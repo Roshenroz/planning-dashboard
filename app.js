@@ -10,6 +10,11 @@ const meet=f=>{const d=dt(f.meet);return 'יום '+['ראשון','שני','של�
 const nis=n=>n==null||n===''?miss:Number(n).toLocaleString('he-IL')+' ₪';
 const WAIT=['משרד','לקוח','יועץ','ועדה'], CST=['','הצעה','אושר','הסכם נחתם','סיים'], GST=['לבדוק','ידוע','טופל'], LINES=['תכנון ואגרות','בנייה','גנטיקה','הלבשה'];
 const F={all:['משפחות בתכנון',()=>true],soon:['פגישות בשבועיים הקרובים',soon],office:['מחכות לפעולה שלנו',f=>f.wait=='משרד'],old:['בלי עדכון מעל שבועיים',old]};
+// Payments come from Odoo by a scheduled job (D.pay); nothing here edits them
+const pays=f=>D.pay?.fams?.[f.id]||[], isOpen=p=>p.state=='פתוחה'||p.state=='שולמה חלקית', owes=f=>pays(f).some(isOpen);
+const dmy=s=>s?s.split('-').reverse().map(Number).join('.'):'';
+const payAge=()=>!D.pay?'<p>החשבוניות עוד לא נקראו מאודו.</p>':(Date.now()-dt(D.pay.at))/36e5>60?`<p class="miss">החשבוניות לא עודכנו מאודו מאז ${dm(D.pay.at)}. ייתכן שחסרים תשלומים.</p>`:'';
+F.owe=['עם חשבונית פתוחה',owes];
 let st={f:'all',s:null,q:''};
 const stage=f=>f.stage==null?(f.track||'לאימות'):S[f.stage];
 const cls=(f,i)=>f.stage==null?'':i<f.stage?'d':i==f.stage?'c':'';
@@ -20,11 +25,13 @@ function home(){
  app.innerHTML=`<div class="tiles">${Object.entries(F).map(([k,[t,fn]])=>`<button class="tile" data-f="${k}"><b>${D.fams.filter(fn).length}</b>${t}</button>`).join('')}</div>
  <div class="pipe">${S.map((s,i)=>{const n=D.fams.filter(f=>f.stage===i).length;return `<button class="st ${n?'':'z'}" data-s="${i}"><b>${n}</b>${esc(s)}</button>`}).join('')}</div>
  <div class="bar"><input id="q" type="search" aria-label="חיפוש" placeholder="חיפוש: משפחה, יישוב, יועץ" value="${esc(st.q)}"><span class="cnt" id="cnt"></span><button class="lnk" id="clr">הצגת כולן</button><button class="btn g" id="add">הוספת משפחה</button></div>
- <div id="addbox"></div><div class="list"><div class="hd"><span>משפחה</span><span>שלב</span><span>הצעד הבא</span><span>אצל מי</span><span>עדכון אחרון</span></div><div id="rows"></div></div>`;
+ <div id="addbox"></div><div class="list"><div class="hd"><span>משפחה</span><span>שלב</span><span>הצעד הבא</span><span>אצל מי</span><span>עדכון אחרון</span></div><div id="rows"></div></div>${chk()}`;
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{st.f=b.dataset.f;list()});
  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{st.s=st.s===+b.dataset.s?null:+b.dataset.s;list()});
  $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={f:'all',s:null,q:''};$('q').value='';list()};$('add').onclick=addForm;list();
 }
+function chk(){const p=D.pay;if(!p)return '';const nm=i=>esc(D.fams.find(f=>f.id==i)?.name||i),n=p.check.length+p.noproj.length;
+ return payAge()+(n?`<details class="chk"><summary>לבדיקה באודו (${n})</summary><ul>${p.check.map(c=>`<li>${c.ids.map(nm).join(', ')}: חשבונית <bdi dir="ltr">${esc(c.no)}</bdi>, ${nis(c.total)}, לא משויכת לפרויקט</li>`).join('')}${p.noproj.map(i=>`<li>${nm(i)}: אין באודו פרויקט עם המספר ${esc(i)}</li>`).join('')}</ul></details>`:'')}
 function list(){
  app.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f==st.f));
  app.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===String(st.s)));
@@ -34,7 +41,7 @@ function list(){
  $('rows').innerHTML=r.map(f=>`<button class="row" data-id="${esc(f.id)}"><span><span class="nm">${esc(f.name)}</span><br><span class="sub">${esc(f.addr)}</span></span>
  <span>${esc(stage(f))} ${f.verify?'<span class="tag">לאימות</span>':''}<div class="prog" aria-hidden="true">${S.map((_,i)=>`<i class="${cls(f,i)}"></i>`).join('')}</div></span>
  <span>${soon(f)?`<b>פגישה ב${meet(f)}</b><br>`:''}${esc(f.next)}</span><span>${esc(f.wait)}</span>
- <span>${dm(f.upd)}${old(f)?' <span class="tag r">ישן</span>':''}</span></button>`).join('')||'<p style="padding:20px">אין משפחות שמתאימות לסינון.</p>';
+ <span>${dm(f.upd)}${old(f)?' <span class="tag r">ישן</span>':''}${owes(f)?' <span class="tag r">חשבונית פתוחה</span>':''}</span></button>`).join('')||'<p style="padding:20px">אין משפחות שמתאימות לסינון.</p>';
  $('rows').querySelectorAll('.row').forEach(b=>b.onclick=()=>location.hash=b.dataset.id);
 }
 function addForm(){
@@ -86,6 +93,15 @@ function budT(f){
  <tfoot><tr><td>סה"כ ${known.length<4?'מה שידוע':''}</td><td class="n">${known.length?nis(known.reduce((x,y)=>x+y,0)):miss}</td><td class="n">${q.length?nis(q.reduce((x,y)=>x+y,0)):''}</td><td></td></tr></tfoot></table></div>
  ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">סעיף הגנטיקה מחושב מהעלויות בלשונית "גנטיקה".</p>`;
 }
+function payT(f){
+ const l=pays(f),sum=a=>Math.round(a.reduce((x,y)=>x+y,0)*100)/100,un=(D.pay?.check||[]).filter(c=>c.ids.includes(f.id)),part=l.some(p=>isOpen(p)&&p.left==null);
+ const open=sum(l.filter(isOpen).map(p=>p.left??p.total)),paid=sum(l.map(p=>p.total))-open;
+ return payAge()+(l.length?`<div class="scr"><table class="pay"><thead><tr><th>תאריך</th><th>עבור</th><th>סכום</th><th>מצב</th></tr></thead><tbody>${l.map(p=>`<tr><td>${dmy(p.date)}</td><td>${p.what.map(esc).join('<br>')}<div class="sub"><bdi dir="ltr">${esc(p.no)}</bdi></div></td><td class="n">${nis(p.total)}</td><td>${isOpen(p)?`<span class="tag r">${esc(p.state)}</span>${p.state=='שולמה חלקית'&&p.left!=null?`<div class="sub">נשאר ${nis(p.left)}</div>`:''}`:esc(p.state)}</td></tr>`).join('')}</tbody>
+ <tfoot><tr><td colspan="2">שולם עד היום</td><td class="n">${nis(Math.round(paid*100)/100)}</td><td></td></tr>${open?`<tr><td colspan="2">פתוח לתשלום${part?' (לכל היותר)':''}</td><td class="n miss">${nis(open)}</td><td></td></tr>`:''}</tfoot></table></div>`
+  :D.pay?(D.pay.noproj.includes(f.id)?`<p>באודו אין פרויקט עם המספר ${esc(f.id)}, ולכן אי אפשר לשייך אליו חשבוניות.</p>`:D.pay.fams[f.id]?'<p>אין חשבוניות לפרויקט הזה באודו.</p>':'<p>משפחה חדשה. החשבוניות ייקראו מאודו בעדכון הבא.</p>'):'')
+  +(un.length?`<h3 class="gap">לבדיקה: חשבוניות של הלקוח שלא שויכו לפרויקט באודו</h3><ul>${un.map(c=>`<li>${dmy(c.date)} · ${c.what.map(esc).join(', ')} · ${nis(c.total)} · <bdi dir="ltr">${esc(c.no)}</bdi></li>`).join('')}</ul>`:'')
+  +'<p class="sub">מתעדכן לבד מאודו. הסכומים כוללים מע"מ. תיקון חשבונית עושים באודו.</p>';
+}
 const tel=t=>t?`<a href="tel:${esc(t.replace(/\D/g,''))}"><bdi dir="ltr">${esc(t)}</bdi></a>`:miss, mail=m=>m?`<a href="mailto:${esc(m)}"><bdi dir="ltr">${esc(m)}</bdi></a>`:miss;
 const hist=f=>{const l=D.log.filter(x=>x.id===f.id).reverse();return l.length?`<div class="scr"><table><thead><tr><th>מתי</th><th>מי</th><th>מה</th><th>לפני</th><th>אחרי</th></tr></thead><tbody>${l.map(x=>`<tr><td>${dm(x.at)} ${hm(dt(x.at))}</td><td>${esc(x.who)}</td><td>${NAMES[x.field]||esc(x.field)}</td><td class="pre">${esc(show1(x.field,x.old))}</td><td class="pre">${esc(show1(x.field,x.new))}</td></tr>`).join('')}</tbody></table></div>`:'<p>עוד לא נעשו שינויים.</p>'};
 const consRow=(c={})=>`<div class="li cons">${inp('role','תפקיד',c.role)}${inp('nm','שם',c.name)}${inp('price','מחיר לפני מע"מ',c.price??'','inputmode="decimal"')}${sel('state','מצב',CST,c.state)}<button type="button" class="lnk del">הסרה</button></div>`;
@@ -97,6 +113,7 @@ const T={
  status:['סטטוס',text('status','סטטוס, שורה לכל נושא',7)],
  budget:['תקציב',{view:budT,form:f=>`<div class="g2">${LINES.filter(l=>l!='גנטיקה').map((l,i)=>inp('p'+i,'תקציב: '+l,f.budget.plan[l]??'','inputmode="decimal"')).join('')}${inp('qb','אומדן קוואנטו: בנייה',f.budget.quanto['בנייה']??'','inputmode="decimal"')}${inp('qg','אומדן קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
   make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(LINES.filter(l=>l!='גנטיקה').map((l,i)=>[l,num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],
+ pay:['תשלומים',{view:payT}],
  cons:['יועצים',{view:consT,row:consRow,form:f=>`<div id="rws">${f.cons.map(consRow).join('')}</div><button type="button" class="lnk" id="more">הוספת יועץ</button>`,make:(g,fm)=>({cons:rowsOf(fm,x=>x('role')||x('nm')?{role:x('role'),name:x('nm'),price:num(x('price')),state:x('state')}:null)})}],
  gen:['גנטיקה',{view:genT,row:genRow,form:f=>`<div id="rws">${f.gen.map(genRow).join('')}</div><button type="button" class="lnk" id="more">הוספת ממצא</button>`,make:(g,fm)=>({gen:rowsOf(fm,x=>x('what')?{what:x('what'),cost:num(x('cost')),state:x('state')}:null)})}],
  contact:['פרטי קשר',{view:f=>`<dl><dt>${esc(f.p1||'בן/בת זוג 1')}</dt><dd>${tel(f.t1)} · ${mail(f.m1)}</dd>${f.p2?`<dt>${esc(f.p2)}</dt><dd>${tel(f.t2)} · ${mail(f.m2)}</dd>`:''}<dt>כתובת הנכס</dt><dd>${v(f.addr)}</dd></dl>`,
