@@ -25,7 +25,7 @@ function home(){
  app.innerHTML=`<div class="tiles">${Object.entries(F).map(([k,[t,fn]])=>`<button class="tile" data-f="${k}"><b>${D.fams.filter(fn).length}</b>${t}</button>`).join('')}</div>
  <div class="pipe">${S.map((s,i)=>{const n=D.fams.filter(f=>f.stage===i).length;return `<button class="st ${n?'':'z'}" data-s="${i}"><b>${n}</b>${esc(s)}</button>`}).join('')}</div>
  <div class="bar"><input id="q" type="search" aria-label="חיפוש" placeholder="חיפוש: משפחה, יישוב, יועץ" value="${esc(st.q)}"><span class="cnt" id="cnt"></span><button class="lnk" id="clr">הצגת כולן</button><button class="btn g" id="add">הוספת משפחה</button></div>
- <div id="addbox"></div><div class="list"><div class="hd"><span>משפחה</span><span>שלב</span><span>הצעד הבא</span><span>אצל מי</span><span>עדכון אחרון</span></div><div id="rows"></div></div>${chk()}`;
+ <div id="addbox"></div><div class="list"><div class="hd"><span>משפחה</span><span>שלב</span><span>הצעד הבא</span><span>אצל מי</span><span>צפי יציאה לביצוע</span><span>עדכון אחרון</span></div><div id="rows"></div></div>${chk()}`;
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{st.f=b.dataset.f;list()});
  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{st.s=st.s===+b.dataset.s?null:+b.dataset.s;list()});
  $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={f:'all',s:null,q:''};$('q').value='';list()};$('add').onclick=addForm;list();
@@ -39,9 +39,9 @@ function list(){
   .sort((a,b)=>(soon(b)-soon(a))||(soon(a)?dt(a.meet)-dt(b.meet):0)||a.name.localeCompare(b.name,'he'));
  $('cnt').textContent=r.length==D.fams.length?`${r.length} משפחות`:`${r.length} מתוך ${D.fams.length}`;
  $('rows').innerHTML=r.map(f=>`<button class="row" data-id="${esc(f.id)}"><span><span class="nm">${esc(f.name)}</span><br><span class="sub">${esc(f.addr)}</span></span>
- <span>${esc(stage(f))} ${f.verify?'<span class="tag">לאימות</span>':''}<div class="prog" aria-hidden="true">${S.map((_,i)=>`<i class="${cls(f,i)}"></i>`).join('')}</div></span>
- <span>${soon(f)?`<b>פגישה ב${meet(f)}</b><br>`:''}${esc(f.next)}</span><span>${esc(f.wait)}</span>
- <span>${dm(f.upd)}${old(f)?' <span class="tag r">ישן</span>':''}${owes(f)?' <span class="tag r">חשבונית פתוחה</span>':''}</span></button>`).join('')||'<p style="padding:20px">אין משפחות שמתאימות לסינון.</p>';
+ <span>${esc(stage(f))} ${f.verify?'<span class="tag">לאימות</span>':''}${late(f)?' <span class="tag r">באיחור</span>':''}<div class="prog" aria-hidden="true">${S.map((_,i)=>`<i class="${cls(f,i)}"></i>`).join('')}</div></span>
+ <span>${soon(f)?`<b>פגישה ב${meet(f)}</b><br>`:''}${esc(f.next)}</span><span>${esc(f.wait)}</span><span><span class="ml">צפי יציאה לביצוע: </span>${execT(f)}</span>
+ <span><span class="ml">עדכון אחרון: </span>${dm(f.upd)}${old(f)?' <span class="tag r">ישן</span>':''}${owes(f)?' <span class="tag r">חשבונית פתוחה</span>':''}</span></button>`).join('')||'<p style="padding:20px">אין משפחות שמתאימות לסינון.</p>';
  $('rows').querySelectorAll('.row').forEach(b=>b.onclick=()=>location.hash=b.dataset.id);
 }
 function addForm(){
@@ -57,9 +57,9 @@ const area=(n,l,val='',r=4)=>`<label class="w">${l}<textarea name="${n}" rows="$
 const sel=(n,l,opts,val)=>`<label>${l}<select name="${n}">${opts.map(o=>Array.isArray(o)?o:[o,o||'לא צוין']).map(([k,t])=>`<option value="${esc(k)}" ${String(val??'')===String(k)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 const acts=t=>`<div id="cf"></div><div class="act"><button class="btn" type="submit">${t||'שמירה'}</button><button class="btn g" type="button" id="cancel">ביטול</button></div>`;
 const num=x=>{x=String(x).replace(/[,₪\s]/g,'');if(x==='')return null;if(!/^\d+(\.\d+)?$/.test(x))throw new Error('סכום צריך להיות מספר: '+x);return Number(x)};
-const NAMES={status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה'};
+const NAMES={status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז'};
 function show1(k,x){
- if(x==null||x==='')return 'ריק';if(k=='stage')return S[x];if(k=='verify')return x?'לאימות':'אומת';if(k=='meet')return meet({meet:x});
+ if(x==null||x==='')return 'ריק';if(k=='stage')return S[x];if(k=='verify')return x?'לאימות':'אומת';if(k=='meet')return meet({meet:x});if(k=='exec')return monthY(x);if(k=='sched')return Object.entries(x).map(([s,d])=>s+': '+dmy(d)).join('\n')||'ריק';
  if(k=='cons')return x.map(c=>[[c.role,c.name].filter(Boolean).join(': '),c.price!=null?nisT(c.price):'',c.state].filter(Boolean).join(', ')).join('\n')||'ריק';
  if(k=='gen')return x.map(g=>[g.what,g.cost!=null?nisT(g.cost):'',g.state].filter(Boolean).join(', ')).join('\n')||'ריק';
  if(k=='budget')return [...LINES.filter(l=>x.plan[l]!=null).map(l=>`${l}: ${nisT(x.plan[l])}`),...LINES.filter(l=>x.quanto[l]!=null).map(l=>`${l} לפי קוואנטו: ${nisT(x.quanto[l])}`),x.src,x.note].filter(Boolean).join('\n')||'ריק';
@@ -109,6 +109,16 @@ function money(f){
  ${ks.length?`<section><h4>על מה${open?' (כולל חשבוניות פתוחות)':' שולם'}: ${nis0(paid+open)}</h4><div class="bars">${ks.map(([k,x])=>`<span>${esc(k)}</span><span class="tr"><i style="width:${Math.max(x/top*100,1)}%"></i></span><b>${nis0(x)}</b>`).join('')}</div></section>`:`<section><p>עוד אין חשבוניות לפרויקט הזה באודו.</p></section>`}</div>
  ${b?'<p class="sub">לפי החשבוניות באודו, כולל מע"מ. מה שהמשפחה שילמה ישירות ליועץ או לרשות לא נספר כאן.</p>':'<p class="sub">כדי לראות כמה נותר, ממלאים "תקציב: תכנון ואגרות" בעריכה.</p>'}`;
 }
+/* ---------- schedule: a target date for each stage, and the month the building is expected to start ---------- */
+const MON=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+const monthY=x=>x?MON[+x.slice(5)-1]+' '+x.slice(0,4):'', iso=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const execT=f=>f.exec?esc(monthY(f.exec))+(f.exec<iso().slice(0,7)?' <span class="tag r">עבר המועד</span>':''):'<span class="sub">לא נקבע</span>';
+const late=f=>{const d=f.stage==null?'':f.sched?.[S[f.stage]];return d&&d<iso()?Math.round((dt(iso())-dt(d))/day):0};
+const days=n=>n==1?'יום':n==2?'יומיים':n+' ימים';
+function schedT(f){const n=late(f);
+ return `<div class="scr"><table><thead><tr><th>שלב</th><th>תאריך יעד לסיום</th><th>מצב</th></tr></thead><tbody>${S.map((s,i)=>`<tr${i===f.stage?' class="cur"':''}><td>${esc(s)}</td><td class="n">${f.sched?.[s]?dmy(f.sched[s]):'<span class="sub">לא נקבע</span>'}</td><td>${f.stage==null?'':i<f.stage?'הושלם':i===f.stage?'השלב הנוכחי'+(n?` <span class="tag r">באיחור של ${days(n)}</span>`:''):''}</td></tr>`).join('')}</tbody>
+ <tfoot><tr><td>צפי יציאה לביצוע</td><td colspan="2">${execT(f)}</td></tr></tfoot></table></div>`}
+const day1=(x,what)=>{if(x&&!/^\d{4}-(0[1-9]|1[0-2])(-\d\d)?$/.test(x))throw new Error(what+': תאריך לא תקין');return x};
 function payT(f){
  const l=pays(f),un=(D.pay?.check||[]).filter(c=>c.ids.includes(f.id)),part=l.some(p=>isOpen(p)&&p.left==null);
  const open=openOf(f),paid=paidOf(f);
@@ -130,6 +140,8 @@ const T={
  budget:['תקציב',{view:budT,form:f=>`<div class="g2">${LINES.filter(l=>l!='גנטיקה').map((l,i)=>inp('p'+i,'תקציב: '+l+(i?'':' (כולל מע"מ)'),f.budget.plan[l]??'','inputmode="decimal"')).join('')}${inp('qb','אומדן קוואנטו: בנייה',f.budget.quanto['בנייה']??'','inputmode="decimal"')}${inp('qg','אומדן קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
   make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(LINES.filter(l=>l!='גנטיקה').map((l,i)=>[l,num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],
  pay:['תשלומים',{view:payT}],
+ sched:['לו"ז',{view:schedT,form:f=>`<div class="g2">${S.map((s,i)=>inp('d'+i,s+', תאריך יעד לסיום',f.sched?.[s]??'','type="date"')).join('')}${inp('exec','צפי יציאה לביצוע, חודש ושנה',f.exec??'','type="month" placeholder="2027-03"')}</div>`,
+  make:g=>({sched:Object.fromEntries(S.map((s,i)=>[s,day1(g('d'+i),s)]).filter(x=>x[1])),exec:day1(g('exec'),'צפי יציאה לביצוע')})}],
  cons:['יועצים',{view:consT,row:consRow,form:f=>`<div id="rws">${f.cons.map(consRow).join('')}</div><button type="button" class="lnk" id="more">הוספת יועץ</button>`,make:(g,fm)=>({cons:rowsOf(fm,x=>x('role')||x('nm')?{role:x('role'),name:x('nm'),price:num(x('price')),state:x('state')}:null)})}],
  gen:['גנטיקה',{view:genT,row:genRow,form:f=>`<div id="rws">${f.gen.map(genRow).join('')}</div><button type="button" class="lnk" id="more">הוספת ממצא</button>`,make:(g,fm)=>({gen:rowsOf(fm,x=>x('what')?{what:x('what'),cost:num(x('cost')),state:x('state')}:null)})}],
  contact:['פרטי קשר',{view:f=>`<dl><dt>${esc(f.p1||'בן/בת זוג 1')}</dt><dd>${tel(f.t1)} · ${mail(f.m1)}</dd>${f.p2?`<dt>${esc(f.p2)}</dt><dd>${tel(f.t2)} · ${mail(f.m2)}</dd>`:''}<dt>כתובת הנכס</dt><dd>${v(f.addr)}</dd></dl>`,
@@ -142,7 +154,7 @@ function fam(f){
  <div>פרויקט ${esc(f.id)}<br>${old(f)?`<span class="tag r">עדכון אחרון ${dm(f.upd)}</span>`:`<span class="sub">עדכון אחרון ${dm(f.upd)}</span>`}</div></div>
  <div class="steps">${S.map((s,i)=>`<div class="${cls(f,i)}">${esc(s)}${i===f.stage&&f.verify?' (לאימות)':''}</div>`).join('')}</div>
  ${f.stage==null?`<p><span class="tag">${esc(f.track||'שלב לאימות')}</span> הפרויקט נמצא בהליך שלא מופיע בשבעת השלבים.</p>`:''}
- <div id="nowbox"><div class="now"><div><span>הצעד הבא</span>${esc(f.next)||'חסר'}</div><div><span>אצל מי</span>${esc(f.wait)||'חסר'}</div>${soon(f)?`<div><span>פגישה</span>${meet(f)}</div>`:''}<button class="btn" id="ednow">עדכון שלב וצעד הבא</button></div></div>
+ <div id="nowbox"><div class="now"><div><span>הצעד הבא</span>${esc(f.next)||'חסר'}</div><div><span>אצל מי</span>${esc(f.wait)||'חסר'}</div>${soon(f)?`<div><span>פגישה</span>${meet(f)}</div>`:''}<div><span>צפי יציאה לביצוע</span>${f.exec?esc(monthY(f.exec)):'לא נקבע'}</div><button class="btn" id="ednow">עדכון שלב וצעד הבא</button></div></div>
  <div class="tabs" role="tablist">${Object.entries(T).map(([k,[t]])=>`<button role="tab" data-t="${k}">${t}</button>`).join('')}</div><div class="pan" id="pan" role="tabpanel"></div>`;
  $('ednow').onclick=()=>{if(!leave())return;show();editing=true;
   $('nowbox').innerHTML=`<form class="box" id="ed"><div class="g2">${sel('stage','שלב',[...S.map((s,i)=>[i,s]),['','הליך אחר']],f.stage??'')}${inp('track','שם ההליך, אם זה הליך אחר',f.track)}${inp('next','הצעד הבא',f.next)}${sel('wait','אצל מי',['',...WAIT],f.wait)}${inp('meet','פגישה',f.meet,'type="datetime-local"')}<label style="align-self:end"><input type="checkbox" name="ok" ${f.verify?'':'checked'}>השלב נכון ואומת</label></div>${acts()}</form>`;
@@ -156,7 +168,7 @@ function fam(f){
    wire(re,(g,fm)=>chg(f,o.make(g,fm)))}};
  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(!leave())return;const o=$('ed');tab=b.dataset.t;o&&!$('pan').contains(o)?fam(f):show()});show();
 }
-const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,f[k]])),patch});
+const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,val(f,k)])),patch});
 function leave(){if(editing&&!confirm('יש עריכה פתוחה שלא נשמרה. לצאת בלי לשמור?'))return false;editing=false;return true}
 let cur='';
 function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';cur=h}f?fam(f):home();if(!keep)scrollTo(0,0);nav()}

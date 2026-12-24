@@ -1,6 +1,8 @@
 /* Storage. One JSON file; a save is: read the newest file, check that nobody changed the same field, write only if the
    file is still that version (If-Match), otherwise try again. */
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+/* Fields added after the first load: a family without them counts as empty, so opening and saving a form changes nothing. */
+const DEF={exec:'',sched:{}}, val=(f,k)=>f[k]??DEF[k]??null;
 class Conflict extends Error{constructor(fields,theirs,log){super('conflict');this.fields=fields;this.theirs=theirs;this.log=log}}
 /* change = {id, base:{field:value before the edit}, patch:{field:new value}, force} ; id=null adds patch as a new family */
 function applyChange(doc,ch,who,at){
@@ -11,9 +13,9 @@ function applyChange(doc,ch,who,at){
   }
   const f=doc.fams.find(x=>x.id===ch.id);if(!f)throw new Error('המשפחה לא נמצאה בקובץ');
   const keys=Object.keys(ch.patch).filter(k=>!same(ch.patch[k],ch.base[k]));
-  const bad=keys.filter(k=>!same(f[k],ch.base[k])&&!same(f[k],ch.patch[k]));
+  const bad=keys.filter(k=>!same(val(f,k),ch.base[k])&&!same(val(f,k),ch.patch[k]));
   if(bad.length&&!ch.force)throw new Conflict(bad,structuredClone(f),doc.log.filter(l=>l.id===ch.id&&bad.includes(l.field)).at(-1));
-  for(const k of keys){if(same(f[k],ch.patch[k]))continue;doc.log.push({at,who,id:ch.id,field:k,old:f[k]??null,new:ch.patch[k]});f[k]=ch.patch[k];f.upd=at.slice(0,10)}
+  for(const k of keys){if(same(val(f,k),ch.patch[k]))continue;doc.log.push({at,who,id:ch.id,field:k,old:val(f,k),new:ch.patch[k]});f[k]=ch.patch[k];f.upd=at.slice(0,10)}
   return doc;
 }
 async function saveChange(store,ch,who){

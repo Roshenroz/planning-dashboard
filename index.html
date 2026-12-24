@@ -21,7 +21,7 @@ button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,a:focus-vi
 input{font:inherit;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;min-width:240px;background:#FFFFFF}
 .lnk{background:none;border:0;padding:4px;text-decoration:underline}.cnt{color:var(--soft)}
 .list{background:#FFFFFF;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.row,.hd{display:grid;grid-template-columns:1.25fr 1.5fr 2.3fr .7fr .8fr;gap:16px;align-items:center;padding:12px 18px;width:100%;text-align:start}
+.row,.hd{display:grid;grid-template-columns:1.2fr 1.5fr 2fr .6fr 1fr .8fr;gap:16px;align-items:center;padding:12px 18px;width:100%;text-align:start}
 .hd{font-size:13px;color:var(--soft);background:var(--sand);padding-block:8px}.row{background:none;border:0;border-top:1px solid var(--line)}.row:hover{background:var(--bg)}
 .nm{font-weight:700;font-size:17px}.sub{color:var(--soft);font-size:14px}
 .prog{display:flex;gap:3px;margin-top:5px}.prog i{height:6px;flex:1;border-radius:3px;background:var(--line)}.prog i.d{background:var(--steel)}.prog i.c{background:var(--ink)}
@@ -65,9 +65,10 @@ dialog{border:0;border-radius:12px;padding:22px 26px;max-width:440px;color:var(-
 .pan .key{flex:1 1 170px;max-width:280px}.pan .key li{display:flex;align-items:center;gap:8px;padding:6px 0;border:0}.key i{width:12px;height:12px;border-radius:3px;flex:none}.key b{margin-inline-start:auto;white-space:nowrap}
 .bars{display:grid;grid-template-columns:auto 1fr auto;gap:10px 12px;align-items:center;font-size:15px}.bars b{white-space:nowrap}.tr{display:block;height:14px}.tr i{display:block;height:100%;background:var(--blue);border-radius:0;border-end-end-radius:4px;border-start-end-radius:4px}
 .money~.scr{margin-top:20px}
+.ml{display:none;color:var(--soft)}tr.cur td{font-weight:700;background:var(--sand)}@media(max-width:800px){.ml{display:inline}}
 </style></head><body>
 <header><div class="in"><h1>תכנון ביצוע</h1><small id="asof"></small><small id="who"></small><nav aria-label="ניווט"><button id="home" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg>בית</button><button id="back" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>חזרה</button><button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>רענון</button><button id="install" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>התקנה</button></nav></div></header><main class="in" id="app"></main>
 <div id="toast" role="status"></div>
 <dialog id="dlg"><div id="dlgt"></div><form method="dialog"><button class="btn">הבנתי</button></form></dialog>
-<script src="config.js?v=20261224-122845"></script><script src="vendor/msal-browser.min.js"></script>
-<script src="store.js?v=20261224-122845"></script><script src="app.js?v=20261224-122845"></script></body></html>
+<script src="config.js?v=20261224-123943"></script><script src="vendor/msal-browser.min.js"></script>
+<script src="store.js?v=20261224-123943"></script><script src="app.js?v=20261224-123943"></script></body></html>
