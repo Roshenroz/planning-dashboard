@@ -15,7 +15,9 @@ const pays=f=>D.pay?.fams?.[f.id]||[], isOpen=p=>p.state=='פתוחה'||p.state=
 const dmy=s=>s?s.split('-').reverse().map(Number).join('.'):'';
 const payAge=()=>!D.pay?'<p>החשבוניות עוד לא נקראו מאודו.</p>':(Date.now()-dt(D.pay.at))/36e5>60?`<p class="miss">החשבוניות לא עודכנו מאודו מאז ${dm(D.pay.at)}. ייתכן שחסרים תשלומים.</p>`:'';
 F.owe=['עם חשבונית פתוחה',owes];
-let st={f:'all',s:null,q:''};
+const ST0={f:'all',s:null,q:'',wait:'',pro:'',exec:'',mark:''};let st={...ST0};
+// a name with a remark in brackets and the same name without it are the same person
+const proN=n=>(n||'').replace(/\(.*?\)/g,'').split(',')[0].trim();
 const stage=f=>f.stage==null?(f.track||'לאימות'):S[f.stage];
 const cls=(f,i)=>f.stage==null?'':i<f.stage?'d':i==f.stage?'c':'';
 let tt;function toast(t,e){$('toast').innerHTML=`<div class="msg ${e?'e':''}">${esc(t)}</div>`;clearTimeout(tt);tt=setTimeout(()=>$('toast').innerHTML='',e?9000:3500)}
@@ -24,18 +26,27 @@ let tt;function toast(t,e){$('toast').innerHTML=`<div class="msg ${e?'e':''}">${
 function home(){
  app.innerHTML=`<div class="tiles">${Object.entries(F).map(([k,[t,fn]])=>`<button class="tile" data-f="${k}"><b>${D.fams.filter(fn).length}</b>${t}</button>`).join('')}</div>
  <div class="pipe">${S.map((s,i)=>{const n=D.fams.filter(f=>f.stage===i).length;return `<button class="st ${n?'':'z'}" data-s="${i}"><b>${n}</b>${esc(s)}</button>`}).join('')}</div>
- ${suggBox()}<div class="bar"><input id="q" type="search" aria-label="חיפוש" placeholder="חיפוש: משפחה, יישוב, יועץ" value="${esc(st.q)}"><span class="cnt" id="cnt"></span><button class="lnk" id="clr">הצגת כולן</button><button class="btn g" id="add">הוספת משפחה</button></div>
+ ${suggBox()}<div class="bar"><input id="q" type="search" aria-label="חיפוש" placeholder="חיפוש: משפחה, יישוב, יועץ" value="${esc(st.q)}"><span class="cnt" id="cnt"></span><button class="lnk" id="clr">ניקוי הסינון</button><button class="btn g" id="add">הוספת משפחה</button></div>
+ <div class="flt" role="group" aria-label="סינון">${FLT().map(([k,l,o])=>`<label>${l}<select data-fl="${k}">${[['','הכול'],...o].map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`).join('')}</div>
  <div id="addbox"></div><div class="list"><div class="hd"><span>משפחה</span><span>שלב</span><span>הצעד הבא</span><span>אצל מי</span><span>צפי יציאה לביצוע</span><span>עדכון אחרון</span></div><div id="rows"></div></div>${chk()}`;
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{st.f=b.dataset.f;list()});
  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{st.s=st.s===+b.dataset.s?null:+b.dataset.s;list()});
- $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={f:'all',s:null,q:''};$('q').value='';list()};$('add').onclick=addForm;list();wireSugg();
+ $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={...ST0};$('q').value='';list()};app.querySelectorAll('[data-fl]').forEach(x=>x.onchange=()=>{st[x.dataset.fl]=x.dataset.fl=='s'?(x.value===''?null:+x.value):x.value;list()});$('add').onclick=addForm;list();wireSugg();
 }
 function chk(){const p=D.pay;if(!p)return '';const nm=i=>esc(D.fams.find(f=>f.id==i)?.name||i),n=p.check.length+p.noproj.length;
  return payAge()+(n?`<details class="chk"><summary>לבדיקה באודו (${n})</summary><ul>${p.check.map(c=>`<li>${c.ids.map(nm).join(', ')}: חשבונית <bdi dir="ltr">${esc(c.no)}</bdi>, ${nis(c.total)}, לא משויכת לפרויקט</li>`).join('')}${p.noproj.map(i=>`<li>${nm(i)}: אין באודו פרויקט עם המספר ${esc(i)}</li>`).join('')}</ul></details>`:'')}
+const FLT=()=>[['s','שלב',S.map((x,i)=>[i,x])],['wait','אצל מי',WAIT.map(w=>[w,w])],['pro','איש מקצוע',[...new Set(D.fams.flatMap(f=>f.cons.map(c=>proN(c.name))).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he')).map(n=>[n,n])],
+ ['exec','צפי יציאה לביצוע',[['3','עד 3 חודשים'],['6','עד חצי שנה'],['12','עד שנה'],['x','מעל שנה'],['no','לא נקבע']]],['mark','סימון',[['verify','שלב לאימות'],['late','באיחור'],['sugg','הצעות מהוואטסאפ']]]];
+const execM=f=>f.exec||fc(f)?.end.slice(0,7)||'';
+const MARK={verify:f=>f.verify,late:f=>late(f)>0,sugg:f=>suggs(f).length>0};
+function fits(f){const e=execM(f),lim=n=>addM(iso(),n).slice(0,7);
+ return F[st.f][1](f)&&(st.s==null||f.stage===st.s)&&(!st.wait||f.wait===st.wait)&&(!st.pro||f.cons.some(c=>proN(c.name)===st.pro))&&(!st.mark||MARK[st.mark](f))
+ &&(!st.exec||(st.exec=='no'?!e:!!e&&(st.exec=='x'?e>lim(12):e<=lim(+st.exec))))&&(!st.q||[f.name,f.p1,f.p2,f.addr,f.id,...f.cons.map(c=>c.name)].join(' ').includes(st.q.trim()))}
 function list(){
+ app.querySelectorAll('[data-fl]').forEach(x=>{x.value=st[x.dataset.fl]??'';x.classList.toggle('on',x.value!=='')});
  app.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f==st.f));
  app.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===String(st.s)));
- const r=D.fams.filter(f=>F[st.f][1](f)&&(st.s==null||f.stage===st.s)&&(!st.q||[f.name,f.p1,f.p2,f.addr,f.id,...f.cons.map(c=>c.name)].join(' ').includes(st.q.trim())))
+ const r=D.fams.filter(fits)
   .sort((a,b)=>(soon(b)-soon(a))||(soon(a)?dt(a.meet)-dt(b.meet):0)||a.name.localeCompare(b.name,'he'));
  $('cnt').textContent=r.length==D.fams.length?`${r.length} משפחות`:`${r.length} מתוך ${D.fams.length}`;
  $('rows').innerHTML=r.map(f=>`<button class="row" data-id="${esc(f.id)}"><span><span class="nm">${esc(f.name)}</span><br><span class="sub">${esc(f.addr)}</span></span>
@@ -91,7 +102,7 @@ function budT(f){
  return money(f)+`<div class="scr"><table><thead><tr><th>סעיף</th><th>תקציב</th><th>אומדן קוואנטו</th><th>הפרש</th></tr></thead><tbody>${LINES.map(l=>{const a=plan(f,l),b=f.budget.quanto[l]??null,c=l=='בנייה'||l=='גנטיקה';
   return `<tr><td>${l}</td><td class="n">${nis(a)}</td><td class="n">${c?nis(b):''}</td><td class="n ${a!=null&&b!=null&&b>a?'miss':''}">${c&&a!=null&&b!=null?(b>a?'חריגה של ':b<a?'פחות ב-':'')+nis(Math.abs(b-a)):''}</td></tr>`}).join('')}</tbody>
  <tfoot><tr><td>סה"כ ${known.length<4?'מה שידוע':''}</td><td class="n">${known.length?nis(known.reduce((x,y)=>x+y,0)):miss}</td><td class="n">${q.length?nis(q.reduce((x,y)=>x+y,0)):''}</td><td></td></tr></tfoot></table></div>
- ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">סעיף הגנטיקה מחושב מהעלויות בלשונית "גנטיקה".</p>`;
+ ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">סעיף הגנטיקה מחושב מהעלויות שבלשונית "יועצים", תחת "גנטיקה".</p>`;
 }
 const r2=x=>Math.round(x*100)/100, sum=a=>r2(a.reduce((x,y)=>x+y,0)), nis0=n=>nis(Math.round(n));
 const openOf=f=>sum(pays(f).filter(isOpen).map(p=>p.left??p.total)), paidOf=f=>r2(sum(pays(f).map(p=>p.total))-openOf(f));
@@ -167,21 +178,28 @@ function payT(f){
 }
 const tel=t=>t?`<a href="tel:${esc(t.replace(/\D/g,''))}"><bdi dir="ltr">${esc(t)}</bdi></a>`:miss, mail=m=>m?`<a href="mailto:${esc(m)}"><bdi dir="ltr">${esc(m)}</bdi></a>`:miss;
 const hist=f=>{const l=D.log.filter(x=>x.id===f.id).reverse();return l.length?`<div class="scr"><table><thead><tr><th>מתי</th><th>מי</th><th>מה</th><th>לפני</th><th>אחרי</th></tr></thead><tbody>${l.map(x=>`<tr><td>${dm(x.at)} ${hm(dt(x.at))}</td><td>${esc(x.who)}</td><td>${NAMES[x.field]||esc(x.field)}</td><td class="pre">${esc(show1(x.field,x.old))}</td><td class="pre">${esc(show1(x.field,x.new))}</td></tr>`).join('')}</tbody></table></div>`:'<p>עוד לא נעשו שינויים.</p>'};
-const consRow=(c={})=>`<div class="li cons">${inp('role','תפקיד',c.role)}${inp('nm','שם',c.name)}${inp('price','מחיר לפני מע"מ',c.price??'','inputmode="decimal"')}${sel('state','מצב',CST,c.state)}<button type="button" class="lnk del">הסרה</button></div>`;
+const consRow=(c={})=>`<div class="li cons">${inp('role','תפקיד',c.role)}${inp('nm','שם',c.name)}${inp('price','מחיר לפני מע"מ',c.price??'','inputmode="decimal"')}${sel('state','מצב',CST,c.state)}${inp('tel','טלפון',c.tel,'dir="ltr" inputmode="tel"')}${inp('mail','מייל',c.mail,'type="email" dir="ltr"')}<button type="button" class="lnk del">הסרה</button></div>`;
 const genRow=(g={})=>`<div class="li gen">${inp('what','מה נמצא',g.what)}${inp('cost','עלות משוערת',g.cost??'','inputmode="decimal"')}${sel('state','מצב',GST,g.state||'לבדוק')}<button type="button" class="lnk del">הסרה</button></div>`;
 const rowsOf=(fm,fn)=>[...fm.querySelectorAll('.li')].map(r=>fn(n=>r.querySelector(`[name=${n}]`).value.trim())).filter(Boolean);
 const text=(k,l,r)=>({view:f=>`<div class="pre">${v(f[k])}</div>`,form:f=>`<div class="g2">${area(k,l,f[k],r)}</div>`,make:g=>({[k]:g(k)})});
 const simple=ks=>g=>Object.fromEntries(ks.map(k=>[k,g(k)]));
+const CONS={view:consT,row:consRow,form:f=>`<div id="rws">${f.cons.map(consRow).join('')}</div><button type="button" class="lnk" id="more">הוספת יועץ</button>`,make:(g,fm)=>({cons:rowsOf(fm,x=>x('role')||x('nm')?{role:x('role'),name:x('nm'),price:num(x('price')),state:x('state'),...(x('tel')&&{tel:x('tel')}),...(x('mail')&&{mail:x('mail')})}:null)})};
+const GEN={view:genT,row:genRow,form:f=>`<div id="rws">${f.gen.map(genRow).join('')}</div><button type="button" class="lnk" id="more">הוספת ממצא</button>`,make:(g,fm)=>({gen:rowsOf(fm,x=>x('what')?{what:x('what'),cost:num(x('cost')),state:x('state')}:null)})};
+/* The same professional works with several families: a phone or a mail typed once shows for all of them (full names only) */
+const proX=(c,k)=>c[k]||(proN(c.name).includes(' ')&&D.fams.flatMap(f=>f.cons).find(x=>x[k]&&proN(x.name)===proN(c.name))?.[k])||'';
+const card=(h,sub,t,m)=>`<div class="cd"><b>${h}</b>${sub?`<div class="sub">${sub}</div>`:''}<div>${t?tel(t):'<span class="miss">טלפון חסר</span>'}</div><div>${m?mail(m):'<span class="miss">מייל חסר</span>'}</div></div>`;
+const famC=f=>`<div class="cds">${card(esc(f.p1||'בן/בת זוג 1'),'',f.t1,f.m1)}${f.p2||f.t2||f.m2?card(esc(f.p2||'בן/בת זוג 2'),'',f.t2,f.m2):''}</div><p>כתובת הנכס: ${v(f.addr)}</p>`;
+const proC=f=>f.cons.length?`<div class="cds">${f.cons.map(c=>card(c.role?esc(c.role):'<span class="miss">תפקיד חסר</span>',c.name?esc(c.name):'<span class="miss">שם חסר</span>',proX(c,'tel'),proX(c,'mail'))).join('')}</div>`:'<p>עוד לא נרשמו אנשי מקצוע לפרויקט הזה.</p>';
+const FAMC={view:famC,
+  form:f=>`<div class="g2">${inp('p1','בן/בת זוג 1',f.p1)}${inp('p2','בן/בת זוג 2',f.p2)}${inp('t1','טלפון 1',f.t1,'dir="ltr"')}${inp('t2','טלפון 2',f.t2,'dir="ltr"')}${inp('m1','מייל 1',f.m1,'type="email" dir="ltr"')}${inp('m2','מייל 2',f.m2,'type="email" dir="ltr"')}${inp('addr','כתובת הנכס',f.addr)}${inp('name','שם משפחה',f.name,'required')}</div>`,make:simple(['p1','p2','t1','t2','m1','m2','addr','name'])};
 const T={
  status:['סטטוס',text('status','סטטוס, שורה לכל נושא',7)],
  budget:['תקציב',{view:budT,form:f=>`<div class="g2">${LINES.filter(l=>l!='גנטיקה').map((l,i)=>inp('p'+i,'תקציב: '+l+(i?'':' (כולל מע"מ)'),f.budget.plan[l]??'','inputmode="decimal"')).join('')}${inp('qb','אומדן קוואנטו: בנייה',f.budget.quanto['בנייה']??'','inputmode="decimal"')}${inp('qg','אומדן קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
   make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(LINES.filter(l=>l!='גנטיקה').map((l,i)=>[l,num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],
  pay:['תשלומים',{view:payT}],
  sched:['לו"ז',{view:schedT,form:schedF,make:(g,fm,f)=>schedM(f,g)}],
- cons:['יועצים',{view:consT,row:consRow,form:f=>`<div id="rws">${f.cons.map(consRow).join('')}</div><button type="button" class="lnk" id="more">הוספת יועץ</button>`,make:(g,fm)=>({cons:rowsOf(fm,x=>x('role')||x('nm')?{role:x('role'),name:x('nm'),price:num(x('price')),state:x('state')}:null)})}],
- gen:['גנטיקה',{view:genT,row:genRow,form:f=>`<div id="rws">${f.gen.map(genRow).join('')}</div><button type="button" class="lnk" id="more">הוספת ממצא</button>`,make:(g,fm)=>({gen:rowsOf(fm,x=>x('what')?{what:x('what'),cost:num(x('cost')),state:x('state')}:null)})}],
- contact:['פרטי קשר',{view:f=>`<dl><dt>${esc(f.p1||'בן/בת זוג 1')}</dt><dd>${tel(f.t1)} · ${mail(f.m1)}</dd>${f.p2?`<dt>${esc(f.p2)}</dt><dd>${tel(f.t2)} · ${mail(f.m2)}</dd>`:''}<dt>כתובת הנכס</dt><dd>${v(f.addr)}</dd></dl>`,
-  form:f=>`<div class="g2">${inp('p1','בן/בת זוג 1',f.p1)}${inp('p2','בן/בת זוג 2',f.p2)}${inp('t1','טלפון 1',f.t1,'dir="ltr"')}${inp('t2','טלפון 2',f.t2,'dir="ltr"')}${inp('m1','מייל 1',f.m1,'type="email" dir="ltr"')}${inp('m2','מייל 2',f.m2,'type="email" dir="ltr"')}${inp('addr','כתובת הנכס',f.addr)}${inp('name','שם משפחה',f.name,'required')}</div>`,make:simple(['p1','p2','t1','t2','m1','m2','addr','name'])}],
+ cons:['יועצים',{parts:[['יועצים',CONS],['גנטיקה',GEN]]}],
+ contact:['פרטי קשר',{parts:[['המשפחה',FAMC],['אנשי מקצוע',{...CONS,view:proC}]]}],
  note:['מקור ולבדיקה',text('note','מקור ולבדיקה',5)],
  log:['היסטוריה',{view:hist}]};
 let tab='status';
@@ -196,12 +214,12 @@ function fam(f){
   $('nowbox').innerHTML=`<form class="box" id="ed"><div class="g2">${sel('stage','שלב',[...S.map((s,i)=>[i,s]),['','הליך אחר']],f.stage??'')}${inp('track','שם ההליך, אם זה הליך אחר',f.track)}${inp('next','הצעד הבא',f.next)}${sel('wait','אצל מי',['',...WAIT],f.wait)}${inp('meet','פגישה',f.meet,'type="datetime-local"')}<label style="align-self:end"><input type="checkbox" name="ok" ${f.verify?'':'checked'}>השלב נכון ואומת</label></div>${acts()}</form>`;
   wire(re,(g,fm)=>chg(f,{stage:g('stage')===''?null:+g('stage'),track:g('stage')===''?g('track'):'',next:g('next'),wait:g('wait'),meet:g('meet'),verify:!fm.elements.ok.checked}))};
  const re=()=>{editing=false;route(1)};
- const show=()=>{const [t,o]=T[tab];app.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==tab));
-  $('pan').innerHTML=`<div class="hdr"><h3>${t}</h3>${o.form?'<button class="btn g" id="edit">עריכה</button>':''}</div>${o.view(f)}`;
-  if(o.form)$('edit').onclick=()=>{if(!leave())return;if($('ed'))fam(f);editing=true;$('pan').innerHTML=`<form id="ed">${o.form(f)}${acts()}</form>`;
+ const show=()=>{const [t,o]=T[tab],ps=o.parts||[[t,o]];app.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==tab));
+  $('pan').innerHTML=ps.map(([h,p],i)=>`<section class="pt"><div class="hdr"><h3>${h}</h3>${p.form?`<button class="btn g" id="edit${i||''}">עריכה</button>`:''}</div>${p.view(f)}</section>`).join('');
+  ps.forEach(([h,p],i)=>{if(p.form)$('edit'+(i||'')).onclick=()=>{if(!leave())return;if($('ed'))fam(f);editing=true;$('pan').innerHTML=`<form id="ed"><h3 class="fh">${h}</h3>${p.form(f)}${acts()}</form>`;
    const del=()=>$('pan').querySelectorAll('.del').forEach(b=>b.onclick=()=>b.closest('.li').remove());del();
-   if($('more'))$('more').onclick=()=>{$('rws').insertAdjacentHTML('beforeend',o.row());del();$('rws').lastElementChild.querySelector('input').focus()};
-   wire(re,(g,fm)=>chg(f,o.make(g,fm,f)))}};
+   if($('more'))$('more').onclick=()=>{$('rws').insertAdjacentHTML('beforeend',p.row());del();$('rws').lastElementChild.querySelector('input').focus()};
+   wire(re,(g,fm)=>chg(f,p.make(g,fm,f)))}})};
  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(!leave())return;const o=$('ed');tab=b.dataset.t;o&&!$('pan').contains(o)?fam(f):show()});show();wireSugg();
 }
 const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,val(f,k)])),patch});
@@ -216,7 +234,7 @@ addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({
 // Every screen opened here is numbered in the browser history, so Back never goes out to the Microsoft sign-in page
 let pos=0;const depth=()=>history.state?.n??0;
 function nav(){pos=depth();$('home').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
-$('home').onclick=()=>{if(!leave())return;st={f:'all',s:null,q:''};cur?location.hash='':route()};
+$('home').onclick=$('ttl').onclick=()=>{if(!D||!leave())return;st={...ST0};cur?location.hash='':route()};
 $('back').onclick=()=>{if(!leave())return;pos?history.back():location.hash=''};
 $('refresh').onclick=async()=>{if(!D)return location.reload();if(!leave())return;const b=$('refresh');b.disabled=true;b.classList.add('spin');
  try{await load();route(1);toast('הנתונים עודכנו')}catch(e){route(1);toast(e.message||'הרענון לא הצליח',1)}finally{b.disabled=false;b.classList.remove('spin')}};
