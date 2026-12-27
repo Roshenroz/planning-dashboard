@@ -56,6 +56,8 @@ function docsApi(C,token,CHUNK=9830400){
   const soft=p=>list(p).catch(e=>{if(e.status===404)return [];throw e});
   const mk=(p,name)=>call(at(p,'/children'),{method:'POST',body:JSON.stringify({name,folder:{},'@microsoft.graph.conflictBehavior':'fail'})});
   return {list,soft,
+    /* the address of exactly this folder; empty when it was not opened yet */
+    where:p=>call(at(p)+'?$select=id,webUrl').then(x=>x.webUrl,e=>{if(e.status===404)return '';throw e}),
     /* the five fixed folders, and every other folder that people opened next to them */
     async folders(dir){const [me,top,plan,quo]=await Promise.all([call(at([dir])+'?$select=id,webUrl'),list([dir]),soft([dir,PLAN_DIR]),soft([dir,QUOTES])]);
       const has={'הסכם לקוח':top.find(x=>x.folder&&x.name==='הסכם לקוח')};for(const x of quo)has[QUOTES+'/'+x.name]=x;
