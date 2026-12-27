@@ -20,7 +20,7 @@ const ST0={f:'all',s:null,q:'',wait:'',pro:'',exec:'',mark:''};let st={...ST0};
 const proN=n=>(n||'').replace(/\(.*?\)/g,'').split(',')[0].trim();
 const stage=f=>f.stage==null?(f.track||'לאימות'):S[f.stage];
 const cls=(f,i)=>f.stage==null?'':i<f.stage?'d':i==f.stage?'c':'';
-let tt;function toast(t,e){$('toast').innerHTML=`<div class="msg ${e?'e':''}">${esc(t)}</div>`;clearTimeout(tt);tt=setTimeout(()=>$('toast').innerHTML='',e?9000:3500)}
+let tt;function toast(t,e,hold){$('toast').innerHTML=`<div class="msg ${e?'e':''}">${esc(t)}</div>`;clearTimeout(tt);if(!hold)tt=setTimeout(()=>$('toast').innerHTML='',e?9000:3500)}
 
 /* ---------- home ---------- */
 function home(){
@@ -68,11 +68,12 @@ const area=(n,l,val='',r=4)=>`<label class="w">${l}<textarea name="${n}" rows="$
 const sel=(n,l,opts,val)=>`<label>${l}<select name="${n}">${opts.map(o=>Array.isArray(o)?o:[o,o||'לא צוין']).map(([k,t])=>`<option value="${esc(k)}" ${String(val??'')===String(k)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 const acts=t=>`<div id="cf"></div><div class="act"><button class="btn" type="submit">${t||'שמירה'}</button><button class="btn g" type="button" id="cancel">ביטול</button></div>`;
 const num=x=>{x=String(x).replace(/[,₪\s]/g,'');if(x==='')return null;if(!/^\d+(\.\d+)?$/.test(x))throw new Error('סכום צריך להיות מספר: '+x);return Number(x)};
-const NAMES={rep:'סיכום למשפחה',status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
+const NAMES={dir:'תיקיית המסמכים בשרפוינט',rep:'סיכום למשפחה',status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
 function show1(k,x){
  if(x==null||x==='')return 'ריק';if(k=='stage')return S[x];if(k=='verify')return x?'לאימות':'אומת';if(k=='meet')return meet({meet:x});if(k=='exec')return monthY(x);if(k=='dur')return Object.entries(x).map(([s,m])=>s+': '+months(m)).join('\n')||'לפי הסטנדרט';if(k=='sched'||k=='began')return Object.entries(x).map(([s,d])=>s+': '+dmy(d)).join('\n')||'ריק';
  if(k=='cons')return x.map(c=>[[c.role,c.name].filter(Boolean).join(': '),c.price!=null?nisT(c.price):'',c.state].filter(Boolean).join(', ')).join('\n')||'ריק';
  if(k=='gen')return x.map(g=>[g.what,g.cost!=null?nisT(g.cost):'',g.state].filter(Boolean).join(', ')).join('\n')||'ריק';
+ if(k=='dir')return 'מחוברת';
  if(k=='rep')return [monthY(x.m),x.done,x.next&&'מה הלאה: '+x.next,x.need&&'מה צריך: '+x.need,x.sent&&'סומן כנשלח '+dm(x.sent)].filter(Boolean).join('\n');
  if(k in CALC)return x.map(r=>`${[...new Set([r.g,r.w,r.d])].filter(Boolean).join(' · ')}: ${COL[k].filter(c=>c[2]=='n'&&r[c[0]]!=null).map(c=>c[1]+' '+Number(r[c[0]]).toLocaleString('he-IL')).concat(r.n||[]).join(', ')||'ללא סכום'}`).join('\n')||'ריק';
  if(k=='budget')return [...LINES.filter(l=>x.plan[l]!=null).map(l=>`${l}: ${nisT(x.plan[l])}`),...LINES.filter(l=>x.quanto[l]!=null).map(l=>`${l} לפי קוואנטו: ${nisT(x.quanto[l])}`),x.src,x.note].filter(Boolean).join('\n')||'ריק';
@@ -252,6 +253,48 @@ const famC=f=>`<div class="cds">${card(esc(f.p1||'בן/בת זוג 1'),'',f.t1,f
 const proC=f=>f.cons.length?`<div class="cds">${f.cons.map(c=>card(c.role?esc(c.role):'<span class="miss">תפקיד חסר</span>',c.name?esc(c.name):'<span class="miss">שם חסר</span>',proX(c,'tel'),proX(c,'mail'))).join('')}</div>`:'<p>עוד לא נרשמו אנשי מקצוע לפרויקט הזה.</p>';
 const FAMC={view:famC,
   form:f=>`<div class="g2">${inp('p1','בן/בת זוג 1',f.p1)}${inp('p2','בן/בת זוג 2',f.p2)}${inp('t1','טלפון 1',f.t1,'dir="ltr"')}${inp('t2','טלפון 2',f.t2,'dir="ltr"')}${inp('m1','מייל 1',f.m1,'type="email" dir="ltr"')}${inp('m2','מייל 2',f.m2,'type="email" dir="ltr"')}${inp('addr','כתובת הנכס',f.addr)}${inp('name','שם משפחה',f.name,'required')}</div>`,make:simple(['p1','p2','t1','t2','m1','m2','addr','name'])};
+/* ---------- documents (D-016): the family's own folder in SharePoint. Files are opened, renamed and deleted there ---------- */
+let docs=null,dc={id:'',path:[]},ups=0;
+const FOLD='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h6l2 2.5h10v10.5H3z"/></svg>';
+const kb=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB',cnt1=n=>n===0?'ריקה':n===1?'פריט אחד':n+' פריטים';
+const web=u=>/^https:\/\//.test(u||'')?esc(u):'#';
+async function docL(f,root){
+ const el=root.querySelector('#dcs');if(!docs){el.innerHTML='<p>בטיוטה הזו אין חיבור לשרפוינט, ולכן אין כאן מסמכים.</p>';return}
+ if(dc.id!==f.id)dc={id:f.id,path:[]};
+ const live=()=>el.isConnected,wait=t=>{el.innerHTML=`<p class="sub" role="status">${t}</p>`},go=()=>{if(live())docL(f,root)};
+ const fail=e=>{if(!live())return;el.innerHTML=`<p class="miss">${esc(e.message)}</p><div class="act"><button class="btn g" type="button" id="dre">לנסות שוב</button>${dc.path.length?'<button class="btn g" type="button" id="dup">לכל התיקיות</button>':''}</div>`;$('dre').onclick=go;if($('dup'))$('dup').onclick=()=>{dc.path=[];go()}};
+ const send=async(to,list)=>{const fs=[...list];if(!fs.length)return;ups++;const bad=[];let ok=0;
+  try{for(const x of fs){const say=p=>{toast(`מעלה ${fs.length>1?`${ok+bad.length+1} מתוך ${fs.length}: `:''}${x.name} (${Math.round(p*100)}%)`,0,1)};say(0);try{await docs.upload(to,x,say);ok++}catch(e){bad.push(x.name+': '+e.message)}}}
+  finally{ups--}
+  bad.length?toast(`${ok?`עלו ${ok}. `:''}לא עלו: ${bad.join(', ')}`,1):toast(ok>1?`${ok} קבצים תויקו`:'הקובץ תויק');if(tab==='docs'&&cur===f.id&&!editing)route(1)};
+ const drop=(n,to)=>{n.ondragover=e=>{e.preventDefault();e.stopPropagation();n.classList.add('over')};n.ondragleave=()=>n.classList.remove('over');
+  n.ondrop=e=>{e.preventDefault();e.stopPropagation();n.classList.remove('over');if([...e.dataTransfer.items].some(i=>i.webkitGetAsEntry?.()?.isDirectory))return toast('אפשר לגרור קבצים, לא תיקייה שלמה',1);send(to,e.dataTransfer.files)}};
+ const ask=(title,v,save)=>{if(!leave())return;editing=true;const box=$('dfm');
+  box.innerHTML=`<form id="ed" class="conf"><label>${title}<input name="n" value="${esc(v)}" maxlength="120" autocomplete="off" required></label><div class="act"><button class="btn" type="submit">שמירה</button><button class="btn g" type="button" id="cancel">ביטול</button></div></form>`;
+  const fm=$('ed'),i=fm.elements.n;i.focus();i.select();$('cancel').onclick=()=>{editing=false;box.innerHTML=''};
+  fm.onsubmit=async e=>{e.preventDefault();const n=i.value.trim();if(badName(n))return toast('שם תיקייה לא יכול לכלול את הסימנים " * : < > ? / \\ | או להתחיל ולהסתיים בנקודה',1);
+   const b=fm.querySelector('[type=submit]');b.disabled=true;try{await save(n);editing=false;toast('נשמר');go()}catch(e){b.disabled=false;toast(e.message,1)}}};
+ // a family that is not connected yet: look for its folder by the project number, and a person confirms
+ if(!val(f,'dir')){wait('מחפשת את תיקיית המשפחה בשרפוינט...');let c;try{c=await docs.find(f.id)}catch(e){return fail(e)}if(!live())return;
+  el.innerHTML=c.length?`<p>איזו תיקייה בשרפוינט היא של משפחת ${esc(f.name)}?</p><ul class="fls">${c.map((x,i)=>`<li><button class="btn g" type="button" data-c="${i}">זו התיקייה</button><span class="nm"><a href="${web(x.webUrl)}" target="_blank" rel="noopener">${esc(x.name)}</a><span class="sub">${esc(decodeURIComponent(x.webUrl||'').split('/').slice(-4,-1).join(' / '))}</span></span></li>`).join('')}</ul>`
+   :`<p>לא נמצאה בשרפוינט תיקייה עם המספר ${esc(f.id)}. אחרי שפותחים למשפחה תיקייה עם מספר הפרויקט בשם, חוזרים לכאן.</p><button class="btn g" type="button" id="dre">לחפש שוב</button>`;
+  if($('dre'))$('dre').onclick=go;
+  el.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{D=await saveChange(store,chg(f,{dir:c[+b.dataset.c].id}),ME);TAG=null;toast('התיקייה חוברה');route(1)}catch(e){b.disabled=false;toast(e instanceof Conflict?'מישהו כבר חיבר תיקייה. כדאי ללחוץ רענון':e.message,1)}});return}
+ wait('טוענת מסמכים...');
+ if(!dc.path.length){let r;try{r=await docs.folders(f.dir)}catch(e){return fail(e)}if(!live())return;
+  el.innerHTML=`<div class="fds">${r.all.map((x,i)=>`<button type="button" class="fd" data-d="${i}">${FOLD}<b>${esc(x.name)}</b><span class="sub">${cnt1(x.n)}</span></button>`).join('')}<button type="button" class="fd new" id="dnew"><b>+ תיקייה חדשה</b></button></div><div id="dfm"></div>
+  <p class="sub">אפשר לגרור קובץ ישר על תיקייה. הכול נשמר ב<a href="${web(r.url)}" target="_blank" rel="noopener">תיקיית המשפחה בשרפוינט</a>.</p>`;
+  el.querySelectorAll('[data-d]').forEach(b=>{const x=r.all[+b.dataset.d];b.onclick=()=>{if(!leave())return;dc.path=[x];go()};drop(b,x.at)});
+  $('dnew').onclick=()=>ask('שם התיקייה החדשה','',async n=>{if(r.all.some(x=>x.name===n))throw Error('כבר יש כאן תיקייה בשם הזה');await docs.mkdir(f.dir,n)});return}
+ const here=dc.path.at(-1);let l;try{l=await docs.soft(here.at)}catch(e){return fail(e)}if(!live())return;
+ const dirs=l.filter(x=>x.folder).sort((a,b)=>a.name.localeCompare(b.name,'he')),files=l.filter(x=>!x.folder).sort((a,b)=>b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime));
+ el.innerHTML=`<nav class="crumb" aria-label="מיקום">${['כל התיקיות',...dc.path.map(x=>x.name)].map((n,i,a)=>i<a.length-1?`<button type="button" class="lnk" data-b="${i}">${esc(n)}</button> / `:`<b>${esc(n)}</b>`).join('')}</nav>
+ <div class="act top0"><button class="btn" type="button" id="dadd">העלאת קבצים</button><input type="file" id="dfile" multiple hidden>${here.own?'<button class="btn g" type="button" id="dren">שינוי שם התיקייה</button>':''}</div><div id="dfm"></div>
+ <div class="dz">${l.length?`<ul class="fls">${dirs.map((x,i)=>`<li><span class="ext">${FOLD}</span><span class="nm"><button type="button" class="lnk" data-s="${i}">${esc(x.name)}</button><span class="sub">${cnt1(x.folder.childCount)}</span></span></li>`).join('')}${files.map(x=>`<li><span class="ext">${esc((x.name.match(/\.(\w{1,5})$/)?.[1]||'קובץ').toUpperCase())}</span><span class="nm"><a href="${web(x.webUrl)}" target="_blank" rel="noopener"><bdi>${esc(x.name)}</bdi></a><span class="sub">${dmy(x.lastModifiedDateTime.slice(0,10))}${x.lastModifiedBy?.user?.displayName?', '+esc(x.lastModifiedBy.user.displayName):''} · <bdi>${kb(x.size)}</bdi></span></span></li>`).join('')}</ul>`:'<p>התיקייה ריקה.</p>'}<p class="sub">אפשר גם לגרור לכאן קבצים מהמחשב.</p></div>`;
+ el.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{if(!leave())return;dc.path=dc.path.slice(0,+b.dataset.b);go()});
+ el.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{if(!leave())return;const x=dirs[+b.dataset.s];dc.path=[...dc.path,{name:x.name,at:[x.id,'']}];go()});
+ $('dadd').onclick=()=>$('dfile').click();$('dfile').onchange=e=>send(here.at,e.target.files);drop(el.querySelector('.dz'),here.at);
+ if($('dren'))$('dren').onclick=()=>ask('השם החדש של התיקייה',here.name,async n=>{await docs.rename(here.at[0],n);here.name=n})}
 /* ---------- the monthly summary for the family (D-015) ----------
    Drawn as one picture, so what is seen here is exactly what is sent. Only what a person wrote or ticked goes in; internal fields never do.
    Nothing is sent from here: the button hands the picture to the user's own WhatsApp, and the person picks the group and sends. */
@@ -312,6 +355,7 @@ const T={
  contact:['פרטי קשר',{parts:[['המשפחה',FAMC],['אנשי מקצוע',{...CONS,view:proC}]]}],
  rep:['סיכום למשפחה',{view:repV,live:repL}],
  note:['מקור ולבדיקה',text('note','מקור ולבדיקה',5)],
+ docs:['מסמכים',{view:()=>'<div id="dcs"></div>',live:docL}],
  log:['היסטוריה',{view:hist}]};
 let tab='status',sub=0;
 /* What stays in place while scrolling: the header, and in a family everything down to the tabs. When that would take more than
@@ -371,11 +415,11 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e});
 addEventListener('appinstalled',()=>{ask=null;$('install').hidden=true;if(!/Android/.test(navigator.userAgent))tell(`<h3>הדשבורד הותקן</h3><p>${PIN}</p>`)});
 $('install').hidden=demo||installed();
 $('install').onclick=async()=>{if(!ask)return tell('<h3>התקנת הדשבורד</h3>'+how());const a=ask;ask=null;a.prompt();await a.userChoice};
-addEventListener('beforeunload',e=>{flush?.();if(editing||pend)e.preventDefault()});
+addEventListener('beforeunload',e=>{flush?.();if(editing||pend||ups)e.preventDefault()});
 
 /* ---------- start ---------- */
 async function load(){if(pend)await saving;const r=await store.read();D=r.doc;TAG=r.tag;S=D.stages;$('asof').textContent=demo?'טיוטה לניסיון: שינויים נשמרים רק עד סגירת הדף':'עודכן '+hm(new Date())}
-async function poll(){if(editing||pend||document.hidden||document.activeElement?.closest?.('.calc'))return;try{const t=await store.tag();if(t!==TAG&&!editing){await load();if(!editing)route(1)}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, הנתונים אולי לא עדכניים'}}
+async function poll(){if(editing||pend||ups||document.hidden||document.activeElement?.closest?.('.calc'))return;try{const t=await store.tag();if(t!==TAG&&!editing){await load();if(!editing)route(1)}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, הנתונים אולי לא עדכניים'}}
 function gate(m,btn){app.innerHTML=`<div class="box"><p>${esc(m)}</p>${btn?'<button class="btn" id="login">כניסה עם Microsoft</button>':''}</div>`}
 async function start(){
  if(demo){store=demoStore(window.DEMO);ME='טיוטה';await load();return route()}
@@ -385,7 +429,7 @@ async function start(){
  const a=m.getActiveAccount()||m.getAllAccounts()[0];
  if(!a){gate('כדי לראות את הדשבורד נכנסים עם חשבון ה-Microsoft של החברה.',1);$('login').onclick=()=>m.loginRedirect({scopes:C.scopes});return}
  m.setActiveAccount(a);ME=a.name||a.username;$('who').innerHTML=`${esc(ME)} <button class="lnk" id="out">יציאה</button>`;$('out').onclick=()=>m.logoutRedirect();
- store=graphStore(C,async()=>{try{return (await m.acquireTokenSilent({scopes:C.scopes,account:a})).accessToken}catch(e){if(editing)throw new Error('הכניסה פגה. כדאי להעתיק את מה שנכתב ולרענן את הדף');await m.acquireTokenRedirect({scopes:C.scopes,account:a});throw e}});
+ const tok=async()=>{try{return (await m.acquireTokenSilent({scopes:C.scopes,account:a})).accessToken}catch(e){if(editing)throw new Error('הכניסה פגה. כדאי להעתיק את מה שנכתב ולרענן את הדף');await m.acquireTokenRedirect({scopes:C.scopes,account:a});throw e}};store=graphStore(C,tok);docs=docsApi(C,tok);
  try{await load();route()}catch(e){return gate(e.message)}
  setInterval(poll,60000);document.addEventListener('visibilitychange',poll);
 }

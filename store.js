@@ -2,7 +2,7 @@
    file is still that version (If-Match), otherwise try again. */
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
 /* Fields added after the first load: a family without them counts as empty, so opening and saving a form changes nothing. */
-const DEF={exec:'',sched:{},dur:{},began:{}}, val=(f,k)=>f[k]??DEF[k]??null;
+const DEF={dir:'',exec:'',sched:{},dur:{},began:{}}, val=(f,k)=>f[k]??DEF[k]??null;
 class Conflict extends Error{constructor(fields,theirs,log){super('conflict');this.fields=fields;this.theirs=theirs;this.log=log}}
 /* change = {id, base:{field:value before the edit}, patch:{field:new value}, force} ; id=null adds patch as a new family */
 function applyChange(doc,ch,who,at){
@@ -40,6 +40,40 @@ function graphStore(C,token){
     async read(){const tag=await this.tag();const doc=await (await call(url+'/content')).json();
       if(doc.schema!==1||!Array.isArray(doc.fams)||!Array.isArray(doc.log))throw new Error('קובץ הנתונים לא תקין');return {doc,tag}},
     async write(doc,tag){return (await call(url+'/content',{method:'PUT',headers:{'If-Match':tag,'Content-Type':'application/json'},body:JSON.stringify(doc,null,1)})).ok}
+  };
+}
+/* ---------- the documents of a family (D-016): its existing folder in SharePoint, with the signed-in person's own permissions ----------
+   A place is [item id, path under it]. Nothing here deletes, moves or overwrites: a file whose name exists gets a number. */
+const PLAN_DIR='תכנון ביצוע',QUOTES=PLAN_DIR+'/הצעות מחיר';
+const DOCS=[['יועצים',QUOTES+'/יועצים'],['הסכם','הסכם לקוח'],['אדריכלות ועיצוב',QUOTES+'/אדריכלות ועיצוב'],['מדידות',QUOTES+'/מודד'],['ספקים',QUOTES+'/ספקים']];
+const badName=n=>!n||/["*:<>?\/\\|]/.test(n)||/^~\$|^\.|\.$|_vti_/.test(n)||n.length>120;
+function docsApi(C,token,CHUNK=9830400){
+  const G=`https://graph.microsoft.com/v1.0/drives/${C.driveId}`,SEL='$select=id,name,size,file,folder,webUrl,lastModifiedDateTime,lastModifiedBy';
+  const at=([id,path],tail='')=>`${G}/items/${id}`+(path?`:/${path.split('/').map(encodeURIComponent).join('/')}${tail?':'+tail:''}`:tail);
+  const call=async(u,o={})=>{const r=await fetch(u,{...o,cache:'no-store',headers:{Authorization:'Bearer '+await token(),...(o.body&&{'Content-Type':'application/json'}),...o.headers}});
+    if(r.ok)return r.json();const e=new Error(r.status===403?'אין לך הרשאה לתיקייה הזו בשרפוינט':r.status===404?'התיקייה לא נמצאה בשרפוינט, או שאין לך הרשאה אליה':r.status===409?'כבר יש כאן תיקייה בשם הזה':r.status===423?'הקובץ פתוח אצל מישהו אחר':'שגיאה מול שרפוינט ('+r.status+')');e.status=r.status;throw e};
+  const list=async p=>{let u=at(p,'/children')+'?$top=200&'+SEL,o=[];while(u){const r=await call(u);o=o.concat(r.value);u=r['@odata.nextLink']}return o};
+  const soft=p=>list(p).catch(e=>{if(e.status===404)return [];throw e});
+  const mk=(p,name)=>call(at(p,'/children'),{method:'POST',body:JSON.stringify({name,folder:{},'@microsoft.graph.conflictBehavior':'fail'})});
+  return {list,soft,
+    /* the five fixed folders, and every other folder that people opened next to them */
+    async folders(dir){const [me,top,plan,quo]=await Promise.all([call(at([dir])+'?$select=id,webUrl'),list([dir]),soft([dir,PLAN_DIR]),soft([dir,QUOTES])]);
+      const has={'הסכם לקוח':top.find(x=>x.folder&&x.name==='הסכם לקוח')};for(const x of quo)has[QUOTES+'/'+x.name]=x;
+      const own=plan.filter(x=>x.folder&&x.name!=='הצעות מחיר').concat(quo.filter(x=>x.folder&&!DOCS.some(d=>d[1]===QUOTES+'/'+x.name)));
+      return {url:me.webUrl,all:DOCS.map(([name,path])=>({name,at:has[path]?[has[path].id,'']:[dir,path],n:has[path]?.folder?.childCount||0})).concat(own.map(x=>({name:x.name,at:[x.id,''],n:x.folder.childCount,own:true})))}},
+    async mkdir(dir,name){try{return await mk([dir,PLAN_DIR],name)}catch(e){if(e.status!==404)throw e;await mk([dir,''],PLAN_DIR);return mk([dir,PLAN_DIR],name)}},
+    rename:(id,name)=>call(at([id]),{method:'PATCH',body:JSON.stringify({name})}),
+    async find(num){const r=await call(`${G}/root/search(q='${encodeURIComponent(String(num).replace(/'/g,"''"))}')?$top=50&$select=id,name,folder,webUrl`);
+      return r.value.filter(x=>x.folder&&x.name.split(/\D+/).includes(String(num))).sort((a,b)=>b.name.includes('הצעה')-a.name.includes('הצעה'))},
+    /* in parts, so a large drawing works too. The address of the upload already carries the permission: no token is sent to it */
+    async upload([id,path],file,tick){const name=file.name.replace(/["*:<>?\/\\|]/g,' ').trim(),to=[id,(path?path+'/':'')+name];
+      if(!file.size)throw new Error('הקובץ ריק');
+      const open=()=>call(at(to,'/createUploadSession'),{method:'POST',body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'rename'}})});
+      if(path){const ps=path.split('/');if(!await call(at([id,path])+'?$select=id').catch(e=>{if(e.status!==404)throw e}))for(let i=0;i<ps.length;i++)await mk([id,ps.slice(0,i).join('/')],ps[i]).catch(e=>{if(e.status!==409)throw e})}
+      const s=await open();
+      for(let i=0;i<file.size;i+=CHUNK){const end=Math.min(i+CHUNK,file.size);let r;
+        for(let n=0;;n++){r=await fetch(s.uploadUrl,{method:'PUT',headers:{'Content-Range':`bytes ${i}-${end-1}/${file.size}`},body:file.slice(i,end)}).catch(()=>null);if(r?.ok||n>1||(r&&r.status<500))break;await new Promise(y=>setTimeout(y,1500))}
+        if(!r?.ok)throw new Error('ההעלאה נקטעה');tick?.(end/file.size);if(end===file.size)return r.json()}}
   };
 }
 /* The draft: changes stay in this page only. */
@@ -110,4 +144,4 @@ function logCalc(log,e){const p=log.at(-1);
   if(!p||p.id!==e.id||p.field!==e.field||p.who!==e.who||new Date(e.at)-new Date(p.at)>18e5)return log.push(e);
   const ids=(...l)=>new Set(l.flatMap(x=>x||[]).map(r=>r.i)),c=ids(e.old,e.new),had=ids(p.old,p.new),more=(e.old||[]).filter(r=>!had.has(r.i));
   p.new=[...(p.new||[]).filter(r=>!c.has(r.i)),...(e.new||[])];p.old=p.old||more.length?[...(p.old||[]),...more]:null;p.at=e.at}
-if(typeof module!=='undefined')module.exports={mergeRows,TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,Conflict};
+if(typeof module!=='undefined')module.exports={mergeRows,TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,docsApi,badName,DOCS,Conflict};
