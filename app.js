@@ -287,10 +287,10 @@ function payT(f){
   +(un.length?`<h3 class="gap">לבדיקה: חשבוניות של הלקוח שלא שויכו לפרויקט באודו</h3><ul>${un.map(c=>`<li>${dmy(c.date)} · ${c.what.map(esc).join(', ')} · ${nis(c.total)} · <bdi dir="ltr">${esc(c.no)}</bdi></li>`).join('')}</ul>`:'')
   +'<p class="sub">מתעדכן לבד מאודו. הסכומים כוללים מע"מ. תיקון חשבונית עושים באודו.</p>';
 }
-/* a small copy button next to a phone, a mail or an address */
+/* a small copy button next to a phone, a mail or an address. .cl keeps the two on one row: a long text wraps beside the button, the button never drops below it */
 const cp=(t,w)=>`<button type="button" class="cpy" data-cp="${esc(t)}" data-w="${w}" title="העתקת ה${w}" aria-label="העתקת ה${w}: ${esc(t)}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg></button>`;
 document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-cp]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.cp);toast(`ה${b.dataset.w} ${b.dataset.w=='כתובת'?'הועתקה':'הועתק'}`);b.classList.add('ok');setTimeout(()=>b.classList.remove('ok'),1500)}catch(_){toast('ההעתקה לא הצליחה. אפשר לסמן את הטקסט ולהעתיק',1)}});
-const tel=t=>t?`<a href="tel:${esc(t.replace(/\D/g,''))}"><bdi dir="ltr">${esc(t)}</bdi></a>${cp(t,'טלפון')}`:miss, mail=m=>m?`<a href="mailto:${esc(m)}"><bdi dir="ltr">${esc(m)}</bdi></a>${cp(m,'מייל')}`:miss;
+const tel=t=>t?`<span class="cl"><a href="tel:${esc(t.replace(/\D/g,''))}"><bdi dir="ltr">${esc(t)}</bdi></a>${cp(t,'טלפון')}</span>`:miss, mail=m=>m?`<span class="cl"><a href="mailto:${esc(m)}"><bdi dir="ltr">${esc(m).replace('@','<wbr>@')}</bdi></a>${cp(m,'מייל')}</span>`:miss, adr=a=>`<span class="cl"><span>${esc(a)}</span>${cp(a,'כתובת')}</span>`;
 const hist=f=>{const l=D.log.filter(x=>x.id===f.id).reverse();return l.length?`<div class="scr"><table><thead><tr><th>מתי</th><th>מי</th><th>מה</th><th>לפני</th><th>אחרי</th></tr></thead><tbody>${l.map(x=>`<tr><td>${dm(x.at)} ${hm(dt(x.at))}</td><td>${esc(x.who)}</td><td>${NAMES[x.field]||esc(x.field)}</td><td class="pre">${esc(show1(x.field,x.old))}</td><td class="pre">${esc(show1(x.field,x.new))}</td></tr>`).join('')}</tbody></table></div>`:'<p>עוד לא נעשו שינויים.</p>'};
 const consRow=(c={})=>`<div class="li cons">${inp('role','תפקיד',c.role)}${inp('nm','שם',c.name)}${inp('price','מחיר לפני מע"מ',c.price??'','inputmode="decimal"')}${sel('state','מצב',CST,c.state)}${inp('tel','טלפון',c.tel,'dir="ltr" inputmode="tel"')}${inp('mail','מייל',c.mail,'type="email" dir="ltr"')}<button type="button" class="lnk del">הסרה</button></div>`;
 const genRow=(g={})=>`<div class="li gen">${inp('what','מה נמצא',g.what)}${inp('cost','עלות משוערת',g.cost??'','inputmode="decimal"')}${sel('state','מצב',GST,g.state||'לבדוק')}<button type="button" class="lnk del">הסרה</button></div>`;
@@ -305,7 +305,7 @@ const proX=(c,k)=>c[k]||(proN(c.name).includes(' ')&&D.fams.flatMap(f=>f.cons).f
 const telKey=t=>String(t||'').replace(/\D/g,'').replace(/^(972|0)/,'');
 const pic=t=>{const p=D.pics?.[telKey(t)];return typeof p=='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)?`<img class="av" src="${p}" alt="" width="56" height="56">`:''};
 const card=(h,sub,t,m)=>`<div class="cd">${pic(t)}<b>${h}</b>${sub?`<div class="sub">${sub}</div>`:''}<div>${t?tel(t):'<span class="miss">טלפון חסר</span>'}</div><div>${m?mail(m):'<span class="miss">מייל חסר</span>'}</div></div>`;
-const famC=f=>`<div class="cds">${card(esc(f.p1||'בן/בת זוג 1'),'',f.t1,f.m1)}${f.p2||f.t2||f.m2?card(esc(f.p2||'בן/בת זוג 2'),'',f.t2,f.m2):''}</div><p>כתובת הנכס: ${v(f.addr)}${f.addr?cp(f.addr,'כתובת'):''}</p>`;
+const famC=f=>`<div class="cds">${card(esc(f.p1||'בן/בת זוג 1'),'',f.t1,f.m1)}${f.p2||f.t2||f.m2?card(esc(f.p2||'בן/בת זוג 2'),'',f.t2,f.m2):''}</div><p>כתובת הנכס: ${f.addr?adr(f.addr):v(f.addr)}</p>`;
 const proC=f=>f.cons.length?`<div class="cds">${f.cons.map(c=>card(c.role?esc(c.role):'<span class="miss">תפקיד חסר</span>',c.name?esc(c.name):'<span class="miss">שם חסר</span>',proX(c,'tel'),proX(c,'mail'))).join('')}</div>`:'<p>עוד לא נרשמו אנשי מקצוע לפרויקט הזה.</p>';
 const FAMC={view:famC,
   form:f=>`<div class="g2">${inp('p1','בן/בת זוג 1',f.p1)}${inp('p2','בן/בת זוג 2',f.p2)}${inp('t1','טלפון 1',f.t1,'dir="ltr"')}${inp('t2','טלפון 2',f.t2,'dir="ltr"')}${inp('m1','מייל 1',f.m1,'type="email" dir="ltr"')}${inp('m2','מייל 2',f.m2,'type="email" dir="ltr"')}${inp('addr','כתובת הנכס',f.addr)}${inp('name','שם משפחה',f.name,'required')}</div>`,make:simple(['p1','p2','t1','t2','m1','m2','addr','name'])};
@@ -457,7 +457,7 @@ function froze(){const h=document.querySelector('header'),x=app.querySelector('.
  r.setProperty('--hd',H+'px');r.setProperty('--fx',top+'px');r.setProperty('--end',end+'px')}
 froz.observe(document.querySelector('header'));addEventListener('resize',froze);
 function fam(f){
- app.innerHTML=`<div class="fix"><div class="top"><div><h2>משפחת ${esc(f.name)}</h2><div>${esc([f.p1,f.p2].filter(Boolean).join(' ו'))}${f.addr?' · '+esc(f.addr)+cp(f.addr,'כתובת'):''}</div></div>
+ app.innerHTML=`<div class="fix"><div class="top"><div><h2>משפחת ${esc(f.name)}</h2><div>${esc([f.p1,f.p2].filter(Boolean).join(' ו'))}${f.addr?' · '+adr(f.addr):''}</div></div>
  <div>פרויקט ${esc(f.id)}<br>${old(f)?`<span class="tag r">עדכון אחרון ${dm(f.upd)}</span>`:`<span class="sub">עדכון אחרון ${dm(f.upd)}</span>`}</div></div>
  <div class="steps">${S.map((s,i)=>`<div class="${cls(f,i)}">${esc(s)}${i===f.stage&&f.verify?' (לאימות)':''}</div>`).join('')}</div>
  ${f.stage==null?`<p><span class="tag">${esc(f.track||'שלב לאימות')}</span> הפרויקט נמצא בהליך שלא מופיע בשבעת השלבים.</p>`:''}
