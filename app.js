@@ -15,23 +15,69 @@ const pays=f=>D.pay?.fams?.[f.id]||[], isOpen=p=>p.state=='פתוחה'||p.state=
 const dmy=s=>s?s.split('-').reverse().map(Number).join('.'):'';
 const payAge=()=>!D.pay?'<p>החשבוניות עוד לא נקראו מאודו.</p>':(Date.now()-dt(D.pay.at))/36e5>60?`<p class="miss">החשבוניות לא עודכנו מאודו מאז ${dm(D.pay.at)}. ייתכן שחסרים תשלומים.</p>`:'';
 F.owe=['עם חשבונית פתוחה',owes];
-const ST0={f:'all',s:null,q:'',wait:'',pro:'',exec:'',mark:''};let st={...ST0};
+const ST0={f:'all',s:null,q:'',wait:'',pro:'',exec:'',mark:'',sort:'',cf:{}};let st={...ST0};
 // a name with a remark in brackets and the same name without it are the same person
 const proN=n=>(n||'').replace(/\(.*?\)/g,'').split(',')[0].trim();
 const stage=f=>f.stage==null?(f.track||'לאימות'):S[f.stage];
 const cls=(f,i)=>f.stage==null?'':i<f.stage?'d':i==f.stage?'c':'';
 let tt;function toast(t,e,hold){$('toast').innerHTML=`<div class="msg ${e?'e':''}">${esc(t)}</div>`;clearTimeout(tt);if(!hold)tt=setTimeout(()=>$('toast').innerHTML='',e?9000:3500)}
 
+/* ---------- sorting and filtering by clicking a column title (home, costs) ----------
+   column = [key, title, value(s) shown in the filter, value to sort by (null goes last), words for the two directions, style] ; s.sort = key or -key, s.cf = {key: chosen values} */
+const AZ=['א עד ת','ת עד א'],NUM=['מהקטן לגדול','מהגדול לקטן'],DAY=['מהמוקדם למאוחר','מהמאוחר למוקדם'];
+const HCOL=[['name','משפחה',f=>f.name,f=>f.name,AZ],['stage','שלב',f=>stage(f),f=>f.stage,['מההתחלה לסוף','מהסוף להתחלה']],['next','הצעד הבא',f=>f.next||'חסר',f=>f.next||null,AZ],['wait','אצל מי',f=>f.wait||'חסר',f=>f.wait||null,AZ],
+ ['exec','צפי יציאה לביצוע',f=>monthY(execM(f))||'לא נקבע',f=>execM(f)||null,DAY],['upd','עדכון אחרון',f=>old(f)?'ישן, מעל שבועיים':'בשבועיים האחרונים',f=>f.upd||null,DAY]];
+const arr=x=>Array.isArray(x)?x:[x],by1=(a,b)=>typeof a=='string'?a.localeCompare(b,'he',{numeric:true}):a-b;
+const colH=(cols,cls)=>`<div class="hd hh ${cls||''}">${cols.map(c=>`<button type="button" data-col="${c[0]}" aria-haspopup="dialog">${c[1]}<i aria-hidden="true"></i></button>`).join('')}</div>`;
+const colFit=(cols,s,f)=>cols.every(c=>!s.cf[c[0]]||arr(c[2](f)).some(x=>s.cf[c[0]].includes(x)));
+function colSort(cols,s,l){const k=s.sort.replace('-',''),c=cols.find(c=>c[0]==k),d=s.sort[0]=='-'?-1:1;if(!c)return l;
+ return l.map(f=>[c[3](f),f]).sort(([a,f],[b,g])=>a==null||b==null?(a==null)-(b==null)||by1(f.name,g.name):d*by1(a,b)||by1(f.name,g.name)).map(x=>x[1])}
+function colMark(cols,s){for(const c of cols){const b=app.querySelector(`[data-col=${c[0]}]`),so=s.sort.replace('-','')==c[0],fl=!!s.cf[c[0]];b.classList.toggle('on',so||fl);b.lastChild.textContent=(so?(s.sort[0]=='-'?'↓':'↑'):'▾')+(fl?' ●':'');b.setAttribute('aria-label',c[1]+(so?', ממוין '+c[4][+(s.sort[0]=='-')]:'')+(fl?', מסונן':'')+'. מיון וסינון')}}
+function colWire(cols,s,redraw){const m=$('cm');app.querySelectorAll('[data-col]').forEach(b=>b.onclick=()=>{const c=cols.find(c=>c[0]==b.dataset.col),k=c[0],S1=s(),vals=[...new Set(colSort([c],{sort:k},D.fams).flatMap(f=>arr(c[2](f))))];
+  m.innerHTML=`<b>${c[1]}</b><div class="so">${c[4].map((t,i)=>`<button type="button" data-so="${i?'-':''}${k}" aria-pressed="${S1.sort==(i?'-':'')+k}">${i?'↓':'↑'} ${t}</button>`).join('')}</div>${vals.length>8?'<input type="search" id="cmq" placeholder="חיפוש ברשימה" aria-label="חיפוש ברשימה">':''}
+  <div class="vs">${vals.map((v,i)=>`<label><input type="checkbox" value="${i}" ${S1.cf[k]?.includes(v)?'checked':''}><span>${esc(v)}</span></label>`).join('')}</div><button type="button" class="lnk" id="cmx">ניקוי העמודה</button>`;
+  m.querySelectorAll('[data-so]').forEach(x=>x.onclick=()=>{const t=s();t.sort=t.sort==x.dataset.so?'':x.dataset.so;m.hidePopover();redraw()});
+  m.querySelectorAll('[type=checkbox]').forEach(x=>x.onchange=()=>{const t=s(),on=[...m.querySelectorAll('[type=checkbox]:checked')].map(y=>vals[+y.value]),cf={...t.cf};if(on.length)cf[k]=on;else delete cf[k];t.cf=cf;redraw()});
+  if($('cmq'))$('cmq').oninput=e=>m.querySelectorAll('.vs label').forEach((l,i)=>l.hidden=!vals[i].includes(e.target.value.trim()));
+  $('cmx').onclick=()=>{const t=s(),cf={...t.cf};delete cf[k];t.cf=cf;if(t.sort.replace('-','')==k)t.sort='';m.hidePopover();redraw()};
+  m.showPopover();const r=b.getBoundingClientRect(),w=m.offsetWidth;m.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px';m.style.top=Math.max(8,Math.min(r.bottom+4,innerHeight-m.offsetHeight-8))+'px'})}
+addEventListener('scroll',()=>{const m=$('cm');if(m.matches(':popover-open')&&innerWidth>800)m.hidePopover()});
+
+/* ---------- costs (D-017): every project in one table, and the same picture in short on the main screen. Amounts as in the family's own budget tab ---------- */
+const PARTS=[['תכנון ואגרות','תכנון ואגרות','var(--ink)'],['בנייה','בינוי','var(--steel)'],['הלבשה','הלבשה','#B8C2D3'],['גנטיקה','גנטיקה','var(--red)']];
+const srcB=f=>{const c=calcSum(f,'calcB');return c.qua!=null||f.budget.quanto['בנייה']!=null?'לפי קוואנטו':c.est!=null?'לפי אפיון':plan(f,'בנייה')!=null?'סכום כללי':''};
+function costOf(f){const v=Object.fromEntries(PARTS.map(([l])=>[l,plan(f,l)])),k=Object.values(v).filter(x=>x!=null),no=PARTS.slice(0,3).filter(([l])=>v[l]==null).map(x=>x[1]),has=pays(f).length>0,open=has?openOf(f):null,paid=has?paidOf(f):null,b=v['תכנון ואגרות'];
+ const tags=[];if(b!=null&&paid+open>b)tags.push('חריגה בתכנון');if(open>0)tags.push('חשבונית פתוחה');tags.push(!k.length?'אין תקציב':no.length?'תקציב חלקי':'תקציב מלא');
+ return {v,tot:k.length?cent(k.reduce((a,b)=>a+b,0)):null,no,open,paid,act:calcSum(f,'calcB').paid,tags}}
+function eco(l,title){const c=l.map(costOf),t=n=>sumBy(c,x=>x.v[n]),tot=sumBy(c,x=>x.tot),n=c.filter(x=>x.tot!=null).length,open=sumBy(c,x=>x.open),paid=sumBy(c,x=>x.paid),P=PARTS.map(p=>[...p,t(p[0])]).filter(p=>p[3]!=null);
+ return `<div class="eh"><h2>${title}</h2>${cur==='costs'?'':'<button type="button" class="btn g" id="ecob">לפירוט לפי משפחה</button>'}</div><div class="eg"><div><span class="sub">סה"כ תקציב ידוע</span><b class="et">${tot==null?'עוד אין':nis0(tot)}</b><span class="sub">${n==l.length?`ל${n==1?'משפחה אחת':'כל '+n+' המשפחות'}`:`ל-${n} מתוך ${l.length} משפחות`}</span></div>
+ <div class="ep">${tot?`<div class="eb" aria-hidden="true">${P.filter(p=>p[3]>0).map(p=>`<i style="flex:${p[3]};background:${p[2]}"></i>`).join('')}</div>`:''}<ul>${P.map(p=>`<li><i style="background:${p[2]}"></i>${p[1]}<b>${nis0(p[3])}</b></li>`).join('')}</ul></div>
+ <div><span class="sub">שולם לפי אודו</span><b>${paid==null?'אין חשבוניות':nis0(paid)}</b></div><div><span class="sub">פתוח לתשלום</span><b class="${open?'miss':''}">${open==null?'אין חשבוניות':nis0(open)}</b></div></div>`}
+let sc={sort:'',cf:{}},goTab='';
+const amt=(k,t,fn)=>[k,t,f=>fn(costOf(f))==null?'חסר':'יש סכום',f=>fn(costOf(f)),NUM];
+function costs(){const gen=D.fams.some(f=>plan(f,'גנטיקה')!=null),P=PARTS.filter(p=>gen||p[0]!='גנטיקה');
+ const cols=[HCOL[0],HCOL[1],...P.map(([l,t],i)=>amt('p'+i,t,c=>c.v[l])),amt('tot','סה"כ תקציב',c=>c.tot),amt('paid','שולם',c=>c.paid),amt('open','פתוח לתשלום',c=>c.open),['tag','מצב',f=>costOf(f).tags,f=>['חריגה בתכנון','חשבונית פתוחה','אין תקציב','תקציב חלקי','תקציב מלא'].indexOf(costOf(f).tags[0]),['מה שדורש טיפול קודם','המלאים קודם']]];
+ app.innerHTML=`<div class="eco" id="eco"></div><div class="bar"><span class="cnt" id="cnt"></span><button class="lnk" id="clr">ניקוי המיון והסינון</button><span class="sub">לחיצה על כותרת של עמודה פותחת מיון וסינון.</span></div><div class="list cost ${gen?'g5':''}">${colH(cols)}<div id="rows"></div></div>
+ <p class="sub">כל הסכומים כוללים מע"מ ומגיעים מלשונית "תקציב" של כל משפחה. "שולם" ו"פתוח לתשלום" הם החשבוניות באודו.</p>${payAge()}`;
+ const n=(t,x,s)=>`<span class="n"><span class="ml">${t}: </span>${x==null?'<span class="sub">חסר</span>':nis0(x)} ${s?`<br><span class="sub">${s}</span>`:''}</span>`;
+ const draw=()=>{colMark(cols,sc);const l=colSort(cols,sc,D.fams.filter(f=>colFit(cols,sc,f)).sort((a,b)=>by1(a.name,b.name))),C1=l.map(f=>[f,costOf(f)]),t=fn=>sumBy(C1,x=>fn(x[1])),T1=(h,fn)=>`<span class="n"><span class="ml">${h}: </span>${t(fn)==null?'':nis0(t(fn))}</span>`;
+  $('eco').innerHTML=eco(l,l.length==D.fams.length?'סטטוס עלויות, כל הפרויקטים':'סטטוס עלויות, הפרויקטים המסוננים');$('cnt').textContent=l.length==D.fams.length?`${l.length} משפחות`:`${l.length} מתוך ${D.fams.length}`;
+  $('rows').innerHTML=C1.map(([f,c])=>`<button class="row" data-id="${esc(f.id)}"><span class="nm">${esc(f.name)}</span><span>${esc(stage(f))}</span>${P.map(([l,h])=>n(h,c.v[l],l=='בנייה'?[srcB(f),c.act!=null?'בפועל '+nis0(c.act):''].filter(Boolean).join(' <br>'):'')).join('')}${n('סה"כ',c.tot)}<span class="n"><span class="ml">שולם: </span>${c.paid==null?'':nis0(c.paid)}</span><span class="n"><span class="ml">פתוח: </span>${c.open?`<span class="miss">${nis0(c.open)}</span>`:c.open==null?'':nis0(0)}</span>
+   <span>${c.tags.map(x=>`<span class="tag ${x=='חריגה בתכנון'||x=='חשבונית פתוחה'?'r':''}">${x}</span>`).join(' ')}${c.no.length&&c.no.length<3?`<br><span class="sub">חסר: ${c.no.join(', ')}</span>`:''}</span></button>`).join('')+(l.length?`<div class="row sumr"><span>סה"כ</span><span></span>${P.map(([l,h])=>T1(h,c=>c.v[l])).join('')}${T1('סה"כ',c=>c.tot)}${T1('שולם',c=>c.paid)}${T1('פתוח',c=>c.open)}<span></span></div>`:'<p style="padding:20px">אין משפחות שמתאימות לסינון.</p>');
+  $('rows').querySelectorAll('button.row').forEach(b=>b.onclick=()=>{goTab='budget';location.hash=b.dataset.id})};
+ colWire(cols,()=>sc,draw);$('clr').onclick=()=>{sc={sort:'',cf:{}};draw()};draw()}
+
 /* ---------- home ---------- */
 function home(){
  app.innerHTML=`<div class="tiles">${Object.entries(F).map(([k,[t,fn]])=>`<button class="tile" data-f="${k}"><b>${D.fams.filter(fn).length}</b>${t}</button>`).join('')}</div>
  <div class="pipe">${S.map((s,i)=>{const n=D.fams.filter(f=>f.stage===i).length;return `<button class="st ${n?'':'z'}" data-s="${i}"><b>${n}</b>${esc(s)}</button>`}).join('')}</div>
+ <div class="eco" id="eco"></div>
  <div class="bar"><input id="q" type="search" aria-label="חיפוש" placeholder="חיפוש: משפחה, יישוב, יועץ" value="${esc(st.q)}"><span class="cnt" id="cnt"></span><button class="lnk" id="clr">ניקוי הסינון</button><button class="btn g" id="add">הוספת משפחה</button></div>
  <div class="flt" role="group" aria-label="סינון">${FLT().map(([k,l,o])=>`<label>${l}<select data-fl="${k}">${[['','הכול'],...o].map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`).join('')}</div>
- <div id="addbox"></div><div class="list"><div class="hd"><span>משפחה</span><span>שלב</span><span>הצעד הבא</span><span>אצל מי</span><span>צפי יציאה לביצוע</span><span>עדכון אחרון</span></div><div id="rows"></div></div>${chk()}`;
+ <div id="addbox"></div><div class="list">${colH(HCOL)}<div id="rows"></div></div>${chk()}`;
  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{st.f=b.dataset.f;list()});
  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{st.s=st.s===+b.dataset.s?null:+b.dataset.s;list()});
- $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={...ST0};$('q').value='';list()};app.querySelectorAll('[data-fl]').forEach(x=>x.onchange=()=>{st[x.dataset.fl]=x.dataset.fl=='s'?(x.value===''?null:+x.value):x.value;list()});$('add').onclick=addForm;list();
+ $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={...ST0};$('q').value='';list()};app.querySelectorAll('[data-fl]').forEach(x=>x.onchange=()=>{st[x.dataset.fl]=x.dataset.fl=='s'?(x.value===''?null:+x.value):x.value;list()});$('add').onclick=addForm;colWire(HCOL,()=>st,list);list();
 }
 function chk(){const p=D.pay;if(!p)return '';const nm=i=>esc(D.fams.find(f=>f.id==i)?.name||i),n=p.check.length+p.noproj.length;
  return payAge()+(n?`<details class="chk"><summary>לבדיקה באודו (${n})</summary><ul>${p.check.map(c=>`<li>${c.ids.map(nm).join(', ')}: חשבונית <bdi dir="ltr">${esc(c.no)}</bdi>, ${nis(c.total)}, לא משויכת לפרויקט</li>`).join('')}${p.noproj.map(i=>`<li>${nm(i)}: אין באודו פרויקט עם המספר ${esc(i)}</li>`).join('')}</ul></details>`:'')}
@@ -40,14 +86,15 @@ const FLT=()=>[['s','שלב',S.map((x,i)=>[i,x])],['wait','אצל מי',WAIT.map
 const execM=f=>f.exec||fc(f)?.end.slice(0,7)||'';
 const MARK={verify:f=>f.verify,late:f=>late(f)>0,sugg:f=>suggs(f).length>0};
 function fits(f){const e=execM(f),lim=n=>addM(iso(),n).slice(0,7);
- return F[st.f][1](f)&&(st.s==null||f.stage===st.s)&&(!st.wait||f.wait===st.wait)&&(!st.pro||f.cons.some(c=>proN(c.name)===st.pro))&&(!st.mark||MARK[st.mark](f))
+ return colFit(HCOL,st,f)&&F[st.f][1](f)&&(st.s==null||f.stage===st.s)&&(!st.wait||f.wait===st.wait)&&(!st.pro||f.cons.some(c=>proN(c.name)===st.pro))&&(!st.mark||MARK[st.mark](f))
  &&(!st.exec||(st.exec=='no'?!e:!!e&&(st.exec=='x'?e>lim(12):e<=lim(+st.exec))))&&(!st.q||[f.name,f.p1,f.p2,f.addr,f.id,...f.cons.map(c=>c.name)].join(' ').includes(st.q.trim()))}
 function list(){
  app.querySelectorAll('[data-fl]').forEach(x=>{x.value=st[x.dataset.fl]??'';x.classList.toggle('on',x.value!=='')});
  app.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f==st.f));
  app.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===String(st.s)));
- const r=D.fams.filter(fits)
-  .sort((a,b)=>(soon(b)-soon(a))||(soon(a)?dt(a.meet)-dt(b.meet):0)||a.name.localeCompare(b.name,'he'));
+ colMark(HCOL,st);const r=colSort(HCOL,st,D.fams.filter(fits)
+  .sort((a,b)=>(soon(b)-soon(a))||(soon(a)?dt(a.meet)-dt(b.meet):0)||a.name.localeCompare(b.name,'he')));
+ $('eco').innerHTML=eco(r,r.length==D.fams.length?'חתך כלכלי, כל הפרויקטים':'חתך כלכלי, הפרויקטים המסוננים');$('ecob').onclick=()=>location.hash='costs';
  $('cnt').textContent=r.length==D.fams.length?`${r.length} משפחות`:`${r.length} מתוך ${D.fams.length}`;
  $('rows').innerHTML=r.map(f=>`<button class="row" data-id="${esc(f.id)}"><span><span class="nm">${esc(f.name)}</span><br><span class="sub">${esc(f.addr)}</span></span>
  <span>${esc(stage(f))} ${f.verify?'<span class="tag">לאימות</span>':''}${late(f)?' <span class="tag r">באיחור</span>':''}<div class="prog" aria-hidden="true">${S.map((_,i)=>`<i class="${cls(f,i)}"></i>`).join('')}</div></span>
@@ -68,11 +115,12 @@ const area=(n,l,val='',r=4)=>`<label class="w">${l}<textarea name="${n}" rows="$
 const sel=(n,l,opts,val)=>`<label>${l}<select name="${n}">${opts.map(o=>Array.isArray(o)?o:[o,o||'לא צוין']).map(([k,t])=>`<option value="${esc(k)}" ${String(val??'')===String(k)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 const acts=t=>`<div id="cf"></div><div class="act"><button class="btn" type="submit">${t||'שמירה'}</button><button class="btn g" type="button" id="cancel">ביטול</button></div>`;
 const num=x=>{x=String(x).replace(/[,₪\s]/g,'');if(x==='')return null;if(!/^\d+(\.\d+)?$/.test(x))throw new Error('סכום צריך להיות מספר: '+x);return Number(x)};
-const NAMES={dir:'תיקיית המסמכים בשרפוינט',rep:'סיכום למשפחה',status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
+const NAMES={first:'אפיון ראשוני',dir:'תיקיית המסמכים בשרפוינט',rep:'סיכום למשפחה',status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
 function show1(k,x){
  if(x==null||x==='')return 'ריק';if(k=='stage')return S[x];if(k=='verify')return x?'לאימות':'אומת';if(k=='meet')return meet({meet:x});if(k=='exec')return monthY(x);if(k=='dur')return Object.entries(x).map(([s,m])=>s+': '+months(m)).join('\n')||'לפי הסטנדרט';if(k=='sched'||k=='began')return Object.entries(x).map(([s,d])=>s+': '+dmy(d)).join('\n')||'ריק';
  if(k=='cons')return x.map(c=>[[c.role,c.name].filter(Boolean).join(': '),c.price!=null?nisT(c.price):'',c.state].filter(Boolean).join(', ')).join('\n')||'ריק';
  if(k=='gen')return x.map(g=>[g.what,g.cost!=null?nisT(g.cost):'',g.state].filter(Boolean).join(', ')).join('\n')||'ריק';
+ if(k=='first')return [...FL.filter(l=>x[l[0]]!=null).map(l=>`${l[1]}: ${nisT(x[l[0]])}`),x.note].filter(Boolean).join('\n')||'ריק';
  if(k=='dir')return 'מחוברת';
  if(k=='rep')return [monthY(x.m),x.done,x.next&&'מה הלאה: '+x.next,x.need&&'מה צריך: '+x.need,x.sent&&'סומן כנשלח '+dm(x.sent)].filter(Boolean).join('\n');
  if(k in CALC)return x.map(r=>`${[...new Set([r.g,r.w,r.d])].filter(Boolean).join(' · ')}: ${COL[k].filter(c=>c[2]=='n'&&r[c[0]]!=null).map(c=>c[1]+' '+Number(r[c[0]]).toLocaleString('he-IL')).concat(r.n||[]).join(', ')||'ללא סכום'}`).join('\n')||'ריק';
@@ -113,32 +161,37 @@ function budT(f){const L=lines(f),known=L.map(l=>plan(f,l)).filter(x=>x!=null),t
  return money(f)+`<div class="scr"><table class="wide"><thead><tr><th>שלב</th><th>הערכה</th><th>קוואנטו</th><th>שינוי</th><th>תקציב</th><th>אחוז</th><th>הסכם</th><th>שולם / בפועל</th></tr></thead><tbody>${L.map(l=>{const a=plan(f,l),o=est(f,l),b=qua(f,l),x=cs[l]||{};
   return `<tr><td>${LN(l)}${x.exp==null&&a!=null&&l!='גנטיקה'?'<div class="sub">סכום כללי, בלי פירוט</div>':''}</td><td class="n">${c(o)}</td><td class="n">${l=='בנייה'&&b==null?'<span class="sub">עוד לא</span>':c(b)}</td><td class="n">${o!=null&&b!=null?sgn(b-o):''}</td><td class="n"><b>${a==null?miss:nis0(a)}</b></td><td class="n">${a!=null&&tot?Math.round(a/tot*100)+'%':''}</td><td class="n">${c(x.agr)}</td><td class="n">${c(x.paid)}</td></tr>`}).join('')}</tbody>
  <tfoot><tr><td>${known.length<L.length?'סה"כ ידוע':'סה"כ'}</td><td class="n"></td><td></td><td></td><td class="n">${known.length?nis0(tot):miss}</td><td></td><td class="n">${sum('agr')}</td><td class="n">${sum('paid')}</td></tr></tfoot></table></div>
- ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">כל הסכומים כוללים מע"מ. התקציב של כל שלב מגיע מהטבלה שלו. בבינוי, מרגע שיש קוואנטו הוא קובע במקום ההערכה.${L.includes('גנטיקה')?' הגנטיקה מחושבת מהעלויות שבלשונית "יועצים".':''}</p>`}
+ ${f.budget.src?`<p class="sub">מקור: ${esc(f.budget.src)}</p>`:''}${f.budget.note?`<p class="pre">${esc(f.budget.note)}</p>`:''}<p class="sub">כל הסכומים כוללים מע"מ. התקציב של כל שלב מגיע מהטבלה שלו. בבינוי, מרגע שיש קוואנטו הוא קובע במקום האפיון.${L.includes('גנטיקה')?' הגנטיקה מחושבת מהעלויות שבלשונית "יועצים".':''}</p>`}
 /* key, title, kind (t text, n number), column width in the edit form */
 const COL={calcP:[['w','בעל מקצוע / יועץ','t','1.3fr'],['d','תיאור','t','1.7fr'],['e','צפי','n','.8fr'],['a','הסכם','n','.8fr'],['pd','תשלום','n','.8fr'],['n','הערות','t','1.2fr']],
- calcB:[['d','סעיף','t','1.6fr'],['e','הערכה','n','.8fr'],['k','קוואנטו','n','.8fr'],['pd','בפועל','n','.8fr'],['n','הערות','t','1.6fr']],
+ calcB:[['d','סעיף','t','1.6fr'],['q','מ"ר','n','.6fr'],['up','מחיר למ"ר','n','.8fr'],['e','הערכה','n','.8fr'],['k','קוואנטו','n','.8fr'],['pd','בפועל','n','.8fr'],['n','הערות','t','1.6fr']],
  calcF:[['d','תיאור','t','1.7fr'],['u',"יח'",'t','.6fr'],['q','כמות','n','.5fr'],['up','מחיר יחידה','n','.8fr'],['pd','בפועל','n','.8fr'],['n','הערות','t','1.2fr']]};
+/* building: each of its three lists shows only its own columns */
+const BC={[BG[0]]:['d','q','up','e','n'],[BG[1]]:['d','k','n'],[BG[2]]:['d','pd','n']},BT={[BG[0]]:'שטח × מחיר למ"ר. אפשר גם להקליד סכום ישר.',[BG[1]]:'מרגע שיש כאן סכום, הוא התקציב במקום האפיון.',[BG[2]]:'מה ששולם או סוכם בפועל.'};
+const colOf=(k,g)=>k=='calcB'?COL.calcB.filter(c=>BC[g].includes(c[0])):COL[k], kc=(k,g)=>k=='calcB'?'calcB b'+BG.indexOf(g):k;
 const groups=rows=>[...new Set(rows.map(r=>r.g))];
 const shown=(c,v)=>v==null?'':c[2]=='n'?Number(v).toLocaleString('en-US',{maximumFractionDigits:2}):v;
-const calcR=(k,r)=>`<div class="li cr ${k}" data-i="${esc(r.i)}">${COL[k].map(c=>`<label class="${c[2]}"><span>${c[1]}</span><input data-c="${c[0]}" value="${esc(shown(c,r[c[0]]))}" ${c[2]=='n'?'inputmode="decimal"':`title="${esc(r[c[0]]||'')}"`} autocomplete="off"></label>${c[0]=='up'?'<div class="sm"><span>סה"כ</span><b data-sum></b></div>':''}`).join('')}<button type="button" class="lnk rm" aria-label="הסרת הסעיף" title="הסרת הסעיף">×</button></div>`;
+const calcR=(k,r)=>`<div class="li cr ${kc(k,r.g)}" data-i="${esc(r.i)}">${colOf(k,r.g).map(c=>`<label class="${c[2]}"><span>${c[1]}</span><input data-c="${c[0]}" value="${esc(shown(c,r[c[0]]))}" ${c[2]=='n'?'inputmode="decimal"':`title="${esc(r[c[0]]||'')}"`} autocomplete="off"></label>${c[0]=='up'&&k=='calcF'?'<div class="sm"><span>סה"כ</span><b data-sum></b></div>':''}`).join('')}<button type="button" class="lnk rm" aria-label="הסרת הסעיף" title="הסרת הסעיף">×</button></div>`;
 /* a total under every amount column: q and unit price have none, the finish has one for quantity x price */
-const totR=(k,t,g)=>`<div class="cr tr0 ${k}" data-tr="${esc(g??'')}">${COL[k].map((c,i)=>(i?`<div data-tc="${c[2]=='n'&&c[0]!='q'&&c[0]!='up'?c[0]:''}" data-l="${c[1]}"></div>`:`<div>${esc(t)}</div>`)+(c[0]=='up'?'<div data-tc="sum" data-l=\'סה"כ\'></div>':'')).join('')}<div></div></div>`;
+const totR=(k,t,g)=>`<div class="cr tr0 ${kc(k,g)}" data-tr="${esc(g??'')}">${colOf(k,g).map((c,i)=>(i?`<div data-tc="${c[2]=='n'&&c[0]!='q'&&c[0]!='up'?c[0]:''}" data-l="${c[1]}"></div>`:`<div>${esc(t)}</div>`)+(c[0]=='up'&&k=='calcF'?'<div data-tc="sum" data-l=\'סה"כ\'></div>':'')).join('')}<div></div></div>`;
 /* the table itself is the place to type, like the workbook: no edit button and no form; it saves by itself */
-const calcV=k=>f=>{const rows=calcRows(f,k),hd=COL[k].flatMap(c=>c[0]=='up'?[c[1],'סה"כ']:[c[1]]);
+const calcV=k=>f=>{let rows=calcRows(f,k);if(k=='calcB')rows=[...rows,...TPL.calcB.filter(t=>!rows.some(r=>r.g===t.g)).map(t=>rows.some(r=>r.i===t.i)?{...t,i:t.i+'b'}:t)];
+ const hd=g=>colOf(k,g).flatMap(c=>c[0]=='up'&&k=='calcF'?[c[1],'סה"כ']:[c[1]]);
  return `<div class="calc" data-k="${k}"><div class="tot"><span class="big" data-tot></span><span class="sv" role="status">מקלידים ישירות בטבלה, והשמירה אוטומטית. סכומים כולל מע"מ.</span></div><p class="miss" data-part></p>
- ${groups([...TPL[k],...rows]).map(g=>`<section class="cg" data-gr="${esc(g)}"><h4>${k=='calcB'?'סעיפים':esc(g)} <span class="sub"></span></h4><div class="cr hd ${k}" aria-hidden="true">${hd.map(x=>`<span>${x}</span>`).join('')}<span></span></div>${rows.filter(r=>r.g===g).map(r=>calcR(k,r)).join('')}<button type="button" class="lnk" data-add>הוספת סעיף</button>${k=='calcB'?'':totR(k,'סה"כ '+g,g)}</section>`).join('')}<div class="all">${totR(k,'סה"כ '+CALC[k][0])}</div></div>`};
+ ${groups([...TPL[k],...rows]).map(g=>`<section class="cg" data-gr="${esc(g)}"><h4>${k=='calcB'?BG.indexOf(g)+1+'. ':''}${esc(g)} <span class="sub">${k=='calcB'?BT[g]:''}</span></h4><div class="cr hd ${kc(k,g)}" aria-hidden="true">${hd(g).map(x=>`<span>${x}</span>`).join('')}<span></span></div>${rows.filter(r=>r.g===g).map(r=>calcR(k,r)).join('')}<button type="button" class="lnk" data-add>${k=='calcB'?'+ הוספת שורה':'הוספת סעיף'}</button>${totR(k,'סה"כ '+g,g)}</section>`).join('')}${k=='calcB'?'':`<div class="all">${totR(k,'סה"כ '+CALC[k][0])}</div>`}</div>`};
 let flush=null,pend=0,saving=Promise.resolve();
 function calcRead(k,box){let bad=0;const rows=[...box.querySelectorAll('.li.cr')].map(el=>{const r={i:el.dataset.i,g:el.closest('[data-gr]').dataset.gr};
-  COL[k].forEach(c=>{const x=el.querySelector(`[data-c=${c[0]}]`),v=x.value.trim();x.classList.remove('bad');if(c[2]!='n')r[c[0]]=v;else try{r[c[0]]=num(v)}catch(e){bad++;x.classList.add('bad')}});return tidy(r)}).filter(r=>Object.keys(r).some(x=>!['i','g','u'].includes(x)));
+  colOf(k,r.g).forEach(c=>{const x=el.querySelector(`[data-c=${c[0]}]`),v=x.value.trim();x.classList.remove('bad');if(c[2]!='n')r[c[0]]=v;else try{r[c[0]]=num(v)}catch(e){bad++;x.classList.add('bad')}});if(k=='calcB'&&r.q!=null&&r.up!=null)r.e=cent(r.q*r.up);return tidy(r)}).filter(r=>Object.keys(r).some(x=>!['i','g','u'].includes(x)));
  return {rows,bad}}
-const calcLive=k=>(f,root)=>{const box=root.querySelector('.calc'),st=(t,e)=>{const x=box.querySelector('.sv');x.textContent=t;x.classList.toggle('miss',!!e)};let base=f[k]??null,timer=0,dirty=false;
+const calcLive=k=>(f,root)=>{const box=root.querySelector('.calc'),st=(t,e)=>{const x=box.querySelector('.sv');x.textContent=t;x.classList.toggle('miss',!!e)};let base=f[k]??null,timer=0,dirty=false,again=false;
  const upd=()=>{const {rows,bad}=calcRead(k,box),t=calcSum({[k]:rows},k),old=plan({...f,[k]:null},CALC[k][1]);
-  box.querySelector('[data-tot]').textContent=`${k=='calcB'?'תקציב':'צפי'}: ${t.exp==null?'עוד לא מולא':nis0(t.exp)}`+(t.qua!=null&&t.est!=null?` · הערכה: ${nis0(t.est)} · שינוי: ${sgn(t.qua-t.est)}`:'')+(t.agr!=null?` · הסכם: ${nis0(t.agr)}`:'')+(t.paid!=null?` · ${k=='calcP'?'תשלום':'בפועל'}: ${nis0(t.paid)}`:'');
-  const part=t.qua!=null?rows.filter(r=>r.e!=null&&r.k==null).length:0;
-  box.querySelector('[data-part]').textContent=part?`${part==1?'לסעיף אחד':'ל-'+part+' סעיפים'} אין עדיין קוואנטו, ושם נספרת ההערכה.`:t.exp==null&&old!=null?`עד שהטבלה תמולא, הסיכום משתמש בסכום הכללי שהוזן: ${nis0(old)}.`:'';
-  box.querySelectorAll('[data-gr]').forEach(e=>{const v=sumBy(rows.filter(r=>r.g===e.dataset.gr),r=>expOf(k,r));e.querySelector('h4 .sub').textContent=v==null||k=='calcB'?'':nis0(v)+(t.exp?`, ${Math.round(v/t.exp*100)}%`:'')});
-  box.querySelectorAll('[data-tr]').forEach(e=>{const l=e.dataset.tr?rows.filter(r=>r.g===e.dataset.tr):rows;e.querySelectorAll('[data-tc]').forEach(x=>{const c=x.dataset.tc,v=c?sumBy(l,r=>c=='sum'?expOf(k,r):c=='k'&&t.qua!=null?r.k??r.e:r[c]):null;x.textContent=v==null?'':nis0(v)})});
+  box.querySelector('[data-tot]').textContent=`${k=='calcB'?t.qua!=null?'תקציב לפי קוואנטו':t.est!=null?'תקציב לפי האפיון':'תקציב':'צפי'}: ${t.exp==null?'עוד לא מולא':nis0(t.exp)}`+(t.qua!=null&&t.est!=null?` · אפיון: ${nis0(t.est)} · שינוי: ${sgn(t.qua-t.est)}`:'')+(t.agr!=null?` · הסכם: ${nis0(t.agr)}`:'')+(t.paid!=null?` · ${k=='calcP'?'תשלום':'בפועל'}: ${nis0(t.paid)}`:'');
+  box.querySelector('[data-part]').textContent=t.exp==null&&old!=null?`עד שהטבלה תמולא, הסיכום משתמש בסכום הכללי שהוזן: ${nis0(old)}.`:'';
+  box.querySelectorAll('[data-gr]').forEach(e=>{if(k=='calcB')return;const v=sumBy(rows.filter(r=>r.g===e.dataset.gr),r=>expOf(k,r));e.querySelector('h4 .sub').textContent=v==null?'':nis0(v)+(t.exp?`, ${Math.round(v/t.exp*100)}%`:'')});
+  box.querySelectorAll('[data-tr]').forEach(e=>{const l=e.dataset.tr?rows.filter(r=>r.g===e.dataset.tr):rows;e.querySelectorAll('[data-tc]').forEach(x=>{const c=x.dataset.tc,v=c?sumBy(l,r=>c=='sum'?expOf(k,r):r[c]):null;x.textContent=v==null?'':nis0(v)})});
   const by=new Map(rows.map(r=>[r.i,r]));box.querySelectorAll('[data-sum]').forEach(e=>{const r=by.get(e.closest('.li').dataset.i)||{},v=expOf(k,r);e.textContent=v!=null?nis0(v):r.up!=null?'חסרה כמות':r.q!=null?'חסר מחיר':'';e.classList.toggle('miss',v==null)});
+  /* area x price fills the amount by itself; without both of them the amount is typed */
+  if(k=='calcB')box.querySelectorAll('.li [data-c=q]').forEach(q=>{const li=q.closest('.li'),e=li.querySelector('[data-c=e]'),r=by.get(li.dataset.i)||{},auto=r.q!=null&&r.up!=null;if(auto)e.value=shown(COL.calcB[3],r.e);else if(e.readOnly){e.value='';e.readOnly=false;return again=true}e.readOnly=auto});
   return {rows,bad}};
  const save=()=>{clearTimeout(timer);if(!dirty)return true;const {rows,bad}=calcRead(k,box);if(bad){st('לא נשמר: יש תא עם סכום שאינו מספר',1);return false}
   dirty=false;editing=false;flush=null;const ch={id:f.id,base:{[k]:base},patch:{[k]:rows}};base=rows;f[k]=rows;pend++;st('בשמירה...');
@@ -148,14 +201,14 @@ const calcLive=k=>(f,root)=>{const box=root.querySelector('.calc'),st=(t,e)=>{co
   saving=saving.then(go).then(d=>{D=d;TAG=null;pend--;if(!dirty)st(demo?'נשמר בטיוטה הזו בלבד':'נשמר '+hm(new Date()))},async e=>{pend--;const c=e instanceof Conflict;toast(c?'נשאר מה שהאדם השני שמר':'התקציב לא נשמר: '+e.message,1);
    if(c||!box.isConnected){try{await load();if(!editing)route(1)}catch(_){}}else{base=ch.base[k];dirty=editing=true;flush=save;st('לא נשמר. ננסה שוב בעוד חצי דקה',1);timer=setTimeout(save,30000)}});
   return true};
- const touch=()=>{dirty=editing=true;flush=save;st('יש שינויים שעוד לא נשמרו');clearTimeout(timer);timer=setTimeout(save,3000);upd()};
+ const touch=()=>{dirty=editing=true;flush=save;st('יש שינויים שעוד לא נשמרו');clearTimeout(timer);timer=setTimeout(save,3000);upd();if(again){again=false;upd()}};
  box.addEventListener('input',touch);
  box.addEventListener('change',e=>{const c=COL[k].find(c=>c[0]==e.target.dataset.c);if(c?.[2]=='n')try{e.target.value=shown(c,num(e.target.value))}catch(_){}});
  box.addEventListener('focusout',e=>{if(!box.contains(e.relatedTarget))save()});
  box.addEventListener('focusin',e=>{if(e.target.matches('.n input'))e.target.select()});
  box.addEventListener('keydown',e=>{if(e.key!='Enter'||!e.target.dataset.c)return;e.preventDefault();const l=[...box.querySelectorAll(`[data-c=${e.target.dataset.c}]`)];l[l.indexOf(e.target)+(e.shiftKey?-1:1)]?.focus()});
  box.addEventListener('click',e=>{const a=e.target.closest('[data-add]'),d=e.target.closest('.rm');
-  if(a){a.insertAdjacentHTML('beforebegin',calcR(k,{i:Date.now().toString(36)+Math.random().toString(36).slice(2,6)}));a.previousElementSibling.querySelector('input').focus()}
+  if(a){a.insertAdjacentHTML('beforebegin',calcR(k,{g:a.closest('[data-gr]').dataset.gr,i:Date.now().toString(36)+Math.random().toString(36).slice(2,6)}));a.previousElementSibling.querySelector('input').focus()}
   if(d){const el=d.closest('.li'),n=[...el.querySelectorAll('.n input')].some(x=>x.value.trim());if(n&&!confirm('להסיר את הסעיף עם הסכומים שלו?'))return;el.remove();touch()}});
  upd()};
 const calcPart=k=>[CALC[k][0],{view:calcV(k),live:calcLive(k)}];
@@ -309,15 +362,15 @@ const repV=f=>{const r=repOf(f),t=(n,l,h)=>`<label>${l}<textarea name="${n}" row
  <p class="sub" id="rst8">${r.sent?`סומן כנשלח ב-${dm(r.sent)} על ידי ${esc(r.by||'')}`:'עוד לא סומן כנשלח'}</p>${repAsk===f.id+r.m?'<div class="conf"><b>הסיכום נשלח למשפחה?</b><br><button type="button" class="btn" id="rmark">כן, לסמן כנשלח</button> <button type="button" class="btn g" id="rno">עוד לא</button></div>':''}
  ${f.verify?'<p class="miss">השלב של המשפחה עוד לא אומת. כדאי לאמת לפני השליחה.</p>':''}<canvas id="rcv" role="img" aria-label="תצוגת הסיכום כפי שהמשפחה תראה אותו"></canvas></div></div>`};
 const lns=t=>String(t||'').split('\n').map(x=>x.trim()).filter(Boolean);
-function repDraw(cv,f,r){
- const W=1080,P=72,x=cv.getContext('2d'),F=(s,b)=>`${b?700:400} ${s}px "Ezer Alchemist",Assistant,"Segoe UI",Arial,sans-serif`;
+function repDraw(cv,f,r,first){
+ const W=1080,P=72,Z=first?2:1,x=cv.getContext('2d'),F=(s,b)=>`${b?700:400} ${s}px "Ezer Alchemist",Assistant,"Segoe UI",Arial,sans-serif`;
  const go=draw=>{let y=0;x.direction='rtl';x.textAlign='right';x.textBaseline='alphabetic';
   const box=(c,a,b,w,h)=>{if(draw){x.fillStyle=c;x.fillRect(a,b,w,h)}};
   const wrap=(t,w)=>{const o=[];let l='';for(let k of t.split(/\s+/)){while(x.measureText(k).width>w){let n=k.length;while(x.measureText(k.slice(0,n)).width>w)n--;if(l){o.push(l);l=''}o.push(k.slice(0,n));k=k.slice(n)}const j=l?l+' '+k:k;if(x.measureText(j).width>w){o.push(l);l=k}else l=j}if(l)o.push(l);return o};
   const put=(t,s,c,{b=0,in:i=0,lh=1.4}={})=>{x.font=F(s,b);for(const l of wrap(t,W-2*P-i)){y+=s*lh;if(draw){x.fillStyle=c;x.fillText(l,W-P-i,y-s*.3)}}};
   box('#FFFFFF',0,0,W,cv.height);box('#262E40',0,0,W,330);box('#9C4E3F',0,330,W,10);
-  y=48;put('רושנרוז · תכנון ביצוע',30,'#F1ECE5');put('משפחת '+f.name,66,'#FFFFFF',{b:1});put('סיכום חודשי, '+monthY(r.m),38,'#F1ECE5');
-  y=376;const n=S.length,g=8,w=(W-2*P-g*(n-1))/n;
+  y=48;put('רושנרוז · תכנון ביצוע',30,'#F1ECE5');put('משפחת '+f.name,66,'#FFFFFF',{b:1});put(first?'אפיון ראשוני, '+dmy(iso()):'סיכום חודשי, '+monthY(r.m),38,'#F1ECE5');
+  y=376;if(first)return firstBody({box,W,P,x,F,draw,put},r);const n=S.length,g=8,w=(W-2*P-g*(n-1))/n;
   if(f.stage!=null){for(let i=0;i<n;i++)box(i<f.stage?'#7086A8':i===f.stage?'#262E40':'#D3D7E0',W-P-(i+1)*w-i*g,y,w,14);y+=28;put('השלב הנוכחי: '+S[f.stage],38,'#262E40',{b:1});put(`שלב ${f.stage+1} מתוך ${n}`,28,'#5C6B89')}
   const sec=(h,l)=>{if(!l.length)return;y+=34;put(h,36,'#9C4E3F',{b:1});y+=4;for(const t of l){const y0=y;put(t,32,'#262E40',{in:30});box('#7086A8',W-P-12,y0+22,12,12);y+=6}};
   sec('מה נעשה החודש',lns(r.done));sec('מה הלאה',lns(r.next));sec('מה אנחנו צריכים מכם',lns(r.need));
@@ -325,7 +378,48 @@ function repDraw(cv,f,r){
   if(r.exec&&execM(f))sec('צפי יציאה לביצוע',[monthY(execM(f))+(f.exec?'':' (הערכה)')]);
   if(r.bud){const L=lines(f).map(l=>[l,plan(f,l)]).filter(a=>a[1]!=null);if(L.length)sec('תקציב, כולל מע"מ',[...L.map(a=>a[0]+': '+nis0(a[1])),'סה"כ: '+nis0(cent(L.reduce((a,b)=>a+b[1],0)))])}
   y+=44;box('#F1ECE5',0,y,W,110);y+=22;put('יש שאלה? אפשר לכתוב לנו כאן בקבוצה.',30,'#262E40');return Math.max(y+44,900)};
- cv.width=W;cv.height=100;const h=Math.ceil(go(false));cv.height=h;go(true)}
+ cv.width=W*Z;cv.height=100;const h=Math.ceil(go(false));cv.height=h*Z;x.scale(Z,Z);go(true)}
+/* the picture on the page as a file, a PDF, or on its way to the person's own WhatsApp. Nothing is sent from here */
+function outOf(f,cv,name){
+ const blob=t=>new Promise((y,n)=>cv.toBlob(b=>b?y(b):n(Error('התמונה לא נוצרה')),t,.93)),png=()=>blob('image/png'),fn=x=>name().replace(/[\\/:*?"<>|]/g,' ')+x;
+ const get=(b,n)=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)},down=async()=>get(await png(),fn('.png'));
+ const pdf=async()=>{const j=new Uint8Array(await (await blob('image/jpeg')).arrayBuffer()),w=595,h=Math.round(cv.height/cv.width*w),H=Math.max(842,h),c=`q ${w} 0 0 ${h} 0 ${H-h} cm /I Do Q`,out=[],at=[];let n=0;
+  const add=x=>{const b=typeof x=='string'?new TextEncoder().encode(x):x;out.push(b);n+=b.length},obj=(...p)=>{at.push(n);add(at.length+' 0 obj\n');p.forEach(add);add('\nendobj\n')};
+  add('%PDF-1.4\n');obj('<</Type/Catalog/Pages 2 0 R>>');obj('<</Type/Pages/Kids[3 0 R]/Count 1>>');obj(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${H}]/Resources<</XObject<</I 5 0 R>>>>/Contents 4 0 R>>`);obj(`<</Length ${c.length}>>stream\n${c}\nendstream`);
+  obj(`<</Type/XObject/Subtype/Image/Width ${cv.width}/Height ${cv.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>stream\n`,j,'\nendstream');
+  const x=n;add(`xref\n0 6\n0000000000 65535 f \n${at.map(a=>String(a).padStart(10,'0')+' 00000 n \n').join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);get(new Blob(out,{type:'application/pdf'}),fn('.pdf'))};
+ const send=async after=>{const what=name().split(/[ ,]/)[0]=='אפיון'?'האפיון':'הסיכום';
+  const wa=(h,l)=>tell(`<h3>${h}</h3><ol>${l.map(x=>`<li>${x}</li>`).join('')}</ol><p><a class="btn" href="https://web.whatsapp.com/" target="_blank" rel="noopener">פתיחת ווטסאפ</a></p>`),grp=`בוחרים את הקבוצה של <b>משפחת ${esc(f.name)}</b>`;
+  try{if(matchMedia('(pointer:coarse)').matches){const file=new File([await png()],fn('.png'),{type:'image/png'});if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]})}catch(e){if(e.name==='AbortError')return;throw e}return after()}}
+   try{await navigator.clipboard.write([new ClipboardItem({'image/png':png()})]);wa(what+' הועתק',['פותחים את הווטסאפ',grp,'לוחצים Ctrl+V, בודקים ושולחים'])}
+   catch(e){await down();wa(what+' ירד למחשב',['פותחים את הווטסאפ',grp,'מצרפים את התמונה מתיקיית ההורדות, בודקים ושולחים'])}
+   after()}catch(e){toast(e.message||'השליחה לא הצליחה',1)}};
+ return {down,pdf,send}}
+/* ---------- the first estimate for the client (D-018): a quiet part of the budget, five lines and a total, typed by hand and apart from the budget ---------- */
+const FL=[['p','תכנון'],['fee','אגרות'],['b','בינוי'],['g','גנטיקה'],['f','הלבשה']];
+function firstBody({box,W,P,x,F,draw,put},r){let y=404;const s=firstSum(r),no='טרם הוערך';
+ const row=(t,v,sub,big)=>{const h=sub?112:88;if(big){box('#262E40',0,y,W,120);y+=16}
+  if(draw){x.fillStyle=big?'#FFFFFF':'#262E40';x.font=F(big?44:36,1);x.fillText(t,W-P,y+56);x.textAlign='left';x.direction='ltr';x.font=F(v==null?30:big?48:38,v!=null);x.fillText(v==null?no:Math.round(v).toLocaleString('en-US')+' ₪',P,y+56);x.textAlign='right';x.direction='rtl';if(sub){x.font=F(26);x.fillStyle='#5C6B89';x.fillText(sub,W-P,y+94)}}
+  y+=big?104:h;if(!big){box('#D3D7E0',P,y+8,W-2*P,2);y+=16}};
+ row('1. תכנון',r.p);row('2. תכנון + אגרות',r.fee==null?null:s.two,r.fee==null?'':`כולל את התכנון שבסעיף 1, ועוד אגרות: ${Math.round(r.fee).toLocaleString('en-US')} ₪`);row('3. בינוי',r.b);row('4. גנטיקה',r.g);row('5. הלבשה',r.f);
+ y+=24;row(s.none.length?'סה"כ עד כה':'סה"כ כל האירוע',s.all,'',1);y+=44;
+ const wr=(t,z,c)=>{x.font=F(z);let l='';const o=[];for(const k of t.split(/\s+/)){const j=l?l+' '+k:k;if(l&&x.measureText(j).width>W-2*P){o.push(l);l=k}else l=j}o.push(l);for(const i of o){y+=z*1.4;if(draw){x.fillStyle=c;x.fillText(i,W-P,y-z*.3)}}};
+ for(const t of lns(r.note))wr(t,30,'#262E40');y+=14;wr('הערכה ראשונית, כולל מע"מ. הסכומים מתעדכנים ככל שהתכנון מתקדם.',28,'#5C6B89');
+ return Math.max(y+50,1300)}
+const firstV=f=>{const r=val(f,'first');return `<div class="rep"><form id="ed"><p class="sub">הערכה ראשונה ללקוח, בנפרד מהתקציב: מה שממלאים כאן לא משנה אותו. סכומים כולל מע"מ.</p>${FL.map(([k,l])=>inp(k,l,shown([0,0,'n'],r[k]),'inputmode="decimal" autocomplete="off"')+(k=='fee'?'<p class="fs">תכנון + אגרות<b id="f2"></b></p>':'')).join('')}<p class="fs tt">סה"כ כל האירוע<b id="fa"></b></p>
+ <label>הערה שתופיע ללקוח<textarea name="note" rows="2" maxlength="300">${esc(r.note)}</textarea></label><button type="button" class="lnk" id="fbr">למלא את השדות הריקים מהתקציב</button><div id="cf"></div><div class="act"><button class="btn g" type="submit">שמירה</button><button class="btn g" type="button" id="cancel">ביטול השינויים</button></div></form>
+ <div><div class="act top0"><button class="btn" type="button" id="fpdf">הורדת PDF ללקוח</button><button class="btn g" type="button" id="fsend">שליחה לווטסאפ</button></div><canvas id="fcv" role="img" aria-label="תצוגת האפיון כפי שהלקוח יראה אותו"></canvas></div></div>`};
+const firstL=(f,root)=>{const fm=root.querySelector('#ed'),cv=root.querySelector('#fcv'),re=()=>{editing=false;route(1)};
+ const get=strict=>{const o={};for(const [k] of FL)try{const n=num(fm.elements[k].value);if(n!=null)o[k]=n}catch(e){if(strict)throw e}const n=fm.elements.note.value.trim();if(n)o.note=n;return o};
+ const draw=()=>{const r=get(),s=firstSum(r);$('f2').textContent=s.two==null?'':nis0(s.two);$('fa').textContent=s.all==null?'':nis0(s.all);repDraw(cv,f,r,true)};
+ draw();document.fonts?.ready.then(()=>cv.isConnected&&draw());fm.addEventListener('input',()=>{editing=true;draw()});fm.addEventListener('change',e=>{if(e.target.name!='note')try{e.target.value=shown([0,0,'n'],num(e.target.value))}catch(_){}});
+ wire(re,()=>chg(f,{first:get(true)}));
+ $('fbr').onclick=()=>{const all=plan(f,'תכנון ואגרות'),fee=sumBy(calcRows(f,'calcP').filter(r=>r.d==='אגרות'),r=>r.e),v={p:all==null?null:cent(all-(fee||0)),fee,b:plan(f,'בנייה'),g:plan(f,'גנטיקה'),f:plan(f,'הלבשה')};let n=0;
+  if(fm.elements.p.value.trim()||fm.elements.fee.value.trim())v.p=v.fee=null;      // planning and fees come from one amount: only together
+  for(const [k] of FL)if(v[k]!=null&&!fm.elements[k].value.trim()){fm.elements[k].value=shown([0,0,'n'],v[k]);n++}n?(editing=true,draw()):toast('אין בתקציב סכומים לשדות הריקים')};
+ const out=outOf(f,cv,()=>`אפיון ראשוני - משפחת ${f.name}`),ready=()=>{let r;try{r=get(true)}catch(e){toast(e.message,1);return false}const s=firstSum(r);if(s.all==null){toast('עוד לא מולאו סכומים',1);return false}draw();return !s.none.length||confirm(`לא מולא: ${s.none.join(', ')}. להמשיך בכל זאת?`)};
+ const after=()=>{if(editing)fm.requestSubmit()};
+ $('fpdf').onclick=()=>{if(ready())out.pdf().then(after,e=>toast(e.message,1))};$('fsend').onclick=()=>{if(ready())out.send(after)}};
 const repL=(f,root)=>{const fm=root.querySelector('#ed'),cv=root.querySelector('#rcv'),r0=repOf(f);
  const get=()=>{const v=n=>fm.elements[n];return {m:v('m').value||r0.m,done:v('done').value.trim(),next:v('next').value.trim(),need:v('need').value.trim(),exec:v('exec').checked,meet:v('meet')?v('meet').checked:r0.meet,bud:v('bud').checked}};
  const draw=()=>repDraw(cv,f,get()),re=()=>{editing=false;route(1)},same0=()=>{const a=get();return ['m','done','next','need','exec','meet','bud'].every(k=>a[k]===r0[k])};
@@ -334,22 +428,16 @@ const repL=(f,root)=>{const fm=root.querySelector('#ed'),cv=root.querySelector('
  fm.addEventListener('input',e=>{if(e.target.name==='m'){if(!/^\d{4}-\d\d$/.test(e.target.value))return;if(!editing||confirm('יש שינויים שלא נשמרו. לעבור חודש בלי לשמור?')){repMon=e.target.value;return re()}e.target.value=r0.m;return}editing=true;draw()});
  wire(re,()=>chg(f,{rep:body()}));
  if($('rst'))$('rst').onclick=()=>{const d=fm.elements.done;d.value=[d.value.trim(),f.status].filter(Boolean).join('\n').slice(0,700);editing=true;draw();d.focus()};
- const png=()=>new Promise((y,n)=>cv.toBlob(b=>b?y(b):n(Error('התמונה לא נוצרה')),'image/png')),name=()=>`סיכום ${monthY(get().m)} - משפחת ${f.name}.png`.replace(/[\\/:*?"<>|]/g,' ');
- const down=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(await png());a.download=name();a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)};
+ const out=outOf(f,cv,()=>`סיכום ${monthY(get().m)} - משפחת ${f.name}`);
  const after=()=>{repAsk=f.id+get().m;if(editing)fm.requestSubmit();else re()};
- $('rdown').onclick=()=>down().catch(e=>toast(e.message,1));
- $('rsend').onclick=async()=>{if(!get().done&&!confirm('עוד לא נכתב מה נעשה החודש. לשלוח בכל זאת?'))return;draw();
-  const wa=(h,l)=>tell(`<h3>${h}</h3><ol>${l.map(x=>`<li>${x}</li>`).join('')}</ol><p><a class="btn" href="https://web.whatsapp.com/" target="_blank" rel="noopener">פתיחת ווטסאפ</a></p>`),grp=`בוחרים את הקבוצה של <b>משפחת ${esc(f.name)}</b>`;
-  try{if(matchMedia('(pointer:coarse)').matches){const file=new File([await png()],name(),{type:'image/png'});if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]})}catch(e){if(e.name==='AbortError')return;throw e}return after()}}
-   try{await navigator.clipboard.write([new ClipboardItem({'image/png':png()})]);wa('הסיכום הועתק',['פותחים את הווטסאפ',grp,'לוחצים Ctrl+V, בודקים ושולחים'])}
-   catch(e){await down();wa('הסיכום ירד למחשב',['פותחים את הווטסאפ',grp,'מצרפים את התמונה מתיקיית ההורדות, בודקים ושולחים'])}
-   after()}catch(e){toast(e.message||'השליחה לא הצליחה',1)}};
+ $('rdown').onclick=()=>out.down().catch(e=>toast(e.message,1));
+ $('rsend').onclick=async()=>{if(!get().done&&!confirm('עוד לא נכתב מה נעשה החודש. לשלוח בכל זאת?'))return;draw();out.send(after)};
  const mark=async()=>{const ch=chg(f,{rep:{...body(),sent:iso(),by:ME}});try{D=await saveChange(store,ch,ME);TAG=null;repAsk='';toast(demo?'נשמר בטיוטה הזו בלבד':'סומן כנשלח');re()}catch(e){toast(e instanceof Conflict?'מישהו עדכן את הסיכום בינתיים. כדאי ללחוץ רענון':e.message,1)}};
  if($('rmark')){$('rmark').onclick=mark;$('rno').onclick=()=>{repAsk='';re()}}};
 const T={
  status:['סטטוס',text('status','סטטוס, שורה לכל נושא',7)],
  budget:['תקציב',{subs:[['סיכום',{view:budT,form:f=>`<p class="sub">סכום כללי לשלב ממלאים רק כשאין עדיין פירוט. אחרי שממלאים את הטבלה של השלב, היא קובעת.</p><div class="g2">${STG.map((k,i)=>{const s=calcSum(f,k),e=k=='calcB'?s.est:s.exp;return inp('p'+i,`${CALC[k][0]}: סכום כללי${e!=null?`. לפי הטבלה: ${nis0(e)}`:''}`,f.budget.plan[CALC[k][1]]??'','inputmode="decimal"'+(e!=null?' readonly':''))}).join('')}${inp('qb','קוואנטו: בינוי, סכום כולל'+(calcSum(f,'calcB').qua!=null?'. לפי הטבלה: '+nis0(calcSum(f,'calcB').qua):''),f.budget.quanto['בנייה']??'','inputmode="decimal"'+(calcSum(f,'calcB').qua!=null?' readonly':''))}${inp('qg','קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
-  make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(STG.map((k,i)=>[CALC[k][1],num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],...STG.map(calcPart)]}], pay:['תשלומים',{view:payT}],
+  make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(STG.map((k,i)=>[CALC[k][1],num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],...STG.map(calcPart),['אפיון ראשוני',{view:firstV,live:firstL},'q']]}], pay:['תשלומים',{view:payT}],
  sched:['לו"ז',{view:schedT,form:schedF,make:(g,fm,f)=>schedM(f,g)}],
  cons:['יועצים',{parts:[['יועצים',CONS],['גנטיקה',GEN]]}],
  contact:['פרטי קשר',{parts:[['המשפחה',FAMC],['אנשי מקצוע',{...CONS,view:proC}]]}],
@@ -377,7 +465,7 @@ function fam(f){
   wire(re,(g,fm)=>chg(f,{stage:g('stage')===''?null:+g('stage'),track:g('stage')===''?g('track'):'',next:g('next'),wait:g('wait'),meet:g('meet'),verify:!fm.elements.ok.checked}))};
  const re=()=>{editing=false;route(1)};
  const show=()=>{const [t,o]=T[tab],ps=o.subs?[o.subs[sub]]:o.parts||[[t,o]];app.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==tab));
-  $('pan').innerHTML=(o.subs?`<div class="subs" role="group" aria-label="חלקי התקציב">${o.subs.map(([n],i)=>`<button data-sub="${i}" aria-pressed="${i==sub}">${n}</button>`).join('')}</div>`:'')+ps.map(([h,p],i)=>`<section class="pt"><div class="hdr"><h3>${h}</h3>${p.form?`<button class="btn g" id="edit${i||''}">עריכה</button>`:''}</div>${p.view(f)}</section>`).join('');
+  $('pan').innerHTML=(o.subs?`<div class="subs" role="group" aria-label="חלקי התקציב">${o.subs.map(([n,,q],i)=>`<button ${q?'class="q"':''} data-sub="${i}" aria-pressed="${i==sub}">${n}</button>`).join('')}</div>`:'')+ps.map(([h,p],i)=>`<section class="pt"><div class="hdr"><h3>${h}</h3>${p.form?`<button class="btn g" id="edit${i||''}">עריכה</button>`:''}</div>${p.view(f)}</section>`).join('');
   $('pan').querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{if(!leave())return;sub=+b.dataset.sub;show()});
   ps.forEach(([h,p],i)=>{if(p.form)$('edit'+(i||'')).onclick=()=>{if(!leave())return;if($('ed'))fam(f);editing=true;$('pan').innerHTML=`<form id="ed"><h3 class="fh">${h}</h3>${p.form(f)}${acts()}</form>`;
    const del=()=>$('pan').querySelectorAll('.del').forEach(b=>b.onclick=()=>b.closest('.li').remove());del();
@@ -388,7 +476,7 @@ function fam(f){
 const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,val(f,k)])),patch});
 function leave(){if(flush?.())return true;if(editing&&!confirm('יש עריכה פתוחה שלא נשמרה. לצאת בלי לשמור?'))return false;editing=false;flush=null;return true}
 let cur='';
-function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab='status';sub=0;cur=h}h==='approvals'?approvals():f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
+function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab=goTab||'status';sub=0;cur=h}goTab='';if($('cm').matches(':popover-open')&&!keep)$('cm').hidePopover();h==='approvals'?approvals():h==='costs'?costs():f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
 // The browser's own Back leaves an open edit too: ask first, and on "no" stay on the same screen
 addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({n:depth()+1},'','#'+encodeURIComponent(cur));return nav()}
  if(history.state?.n==null)history.replaceState({n:pos+1},'');route()});
@@ -396,8 +484,9 @@ addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({
 /* ---------- home, back, refresh, install ---------- */
 // Every screen opened here is numbered in the browser history, so Back never goes out to the Microsoft sign-in page
 let pos=0;const depth=()=>history.state?.n??0;
+$('cst').onclick=()=>{if(cur!=='costs')location.hash='costs'};
 $('apr').onclick=()=>{if(cur!=='approvals')location.hash='approvals'};
-function nav(){badge();pos=depth();$('home').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
+function nav(){badge();pos=depth();$('home').disabled=$('cst').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
 $('home').onclick=$('ttl').onclick=()=>{if(!D||!leave())return;st={...ST0};cur?location.hash='':route()};
 $('back').onclick=()=>{if(!leave())return;pos?history.back():location.hash=''};
 $('refresh').onclick=async()=>{if(!D)return location.reload();if(!leave())return;const b=$('refresh');b.disabled=true;b.classList.add('spin');

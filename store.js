@@ -2,7 +2,7 @@
    file is still that version (If-Match), otherwise try again. */
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
 /* Fields added after the first load: a family without them counts as empty, so opening and saving a form changes nothing. */
-const DEF={dir:'',exec:'',sched:{},dur:{},began:{}}, val=(f,k)=>f[k]??DEF[k]??null;
+const DEF={first:{},dir:'',exec:'',sched:{},dur:{},began:{}}, val=(f,k)=>f[k]??DEF[k]??null;
 class Conflict extends Error{constructor(fields,theirs,log){super('conflict');this.fields=fields;this.theirs=theirs;this.log=log}}
 /* change = {id, base:{field:value before the edit}, patch:{field:new value}, force} ; id=null adds patch as a new family */
 function applyChange(doc,ch,who,at){
@@ -112,7 +112,7 @@ const TPL={
   ...G('תכנון מפורט','אדריכל|תכנית חשמל, אינסטלציה, בנייה, הריסה','מעצבת פנים|','יועץ מיזוג אוויר|','יועץ חשמל|','יועץ חשמל חכם|','חימום תת רצפתי|לרוב ייעוץ דרך החברה שנבחרה','הדפסת תכניות|','מתכנן מערכות איטום|','מתכנן בידוד תרמי ואקוסטי|','יועץ תאורה|','יועץ פיקוד העורף|','מתכנן נוף|'),
   ...G('תכנון עיצובי','אדריכל/ מעצבת פנים|מפרט עיצוב והלבשה','אדריכל/ מעצבת פנים|פריסות ריצופים וחיפויים כולל פיקוח','יועץ תאורה|ליווי ופיקוח','יועץ אלומיניום|תכנית אלומיניום','אדריכל/ מעצבת פנים|ליווי לרכישות','אדריכל/ מעצבת פנים|הלבשת הבית'),
   ...G('ביצוע','פיקוח|ליווי, יומיים בשבוע','פיקוח|פיקוח קונסטרוקציה','פיקוח|בדיקת חשמל','פיקוח|בדיקת אינסטלציה','פיקוח|בדיקת טיח','פיקוח|בדיקת איטומים','פיקוח|בדיקת מסירה, דו"ח בדק','מעבדות|בדיקה סונית')].map(([g,w,d])=>({g,w,d})),
- calcB:['מרתף','קומת קרקע',"קומה א'"].map(d=>({g:'בינוי',d})),
+ calcB:[...['מרתף','קומת קרקע',"קומה א'"].map(d=>({g:'אפיון בכללי אצבע',d})),{g:'קוואנטו',d:'סכום כולל'},{g:'בפועל',d:'סכום כולל'}],
  calcF:[...G('נגרות','מטבח, ללא עליון|מ"א','מטבח, חלק קירי|מ"א','שיש למטבח|מ"א',"נגרות אומן|קומפ'","ארונות חדרים|יח'","ארון חדר ילדים|יח'","ריהוט סלון|קומפ'","ריהוט פינת אוכל|קומפ'","מטבח חוץ|קומפ'","ריהוט חדר ילדים|קומפ'","שולחן חוץ|קומפ'","ריהוט חדר שינה|קומפ'"),
   ...G('מוצרי חשמל',...['מקרר','מקפיא','תנור','מדיח','טוחן אשפה','כיריים','מיקרוגל','קולט אדים','מכשיר מים','מכונת קפה','מייבש','מכונת כביסה','שואב אבק','טלוויזיה','מערכת סאונד','טלוויזיה לחדר','מערכת מים תת כיורית','מסנן מים','עמדת טעינה לרכב חשמלי','עמדת טעינה, הכנה בלבד','מחמם מגבות','מפיג אדים מהמראה','שואב אבק מרכזי','מיזוג אוויר','מיני מרכזי ומיזוג אוויר','מזגן עילי','דלת חשמלית לחניה (תריס עולה)'].map(x=>x+"|יח'")),
   ...G('גינון',"ראש מערכת|יח'",'פרישת השקיה|מ"ר','גינון למ"ר|מ"ר',"עצים בוגרים|יח'","עצים בינוניים|יח'","עצים קטנים|יח'",'דשא|מ"ר',"תאורת נוף|קומפ'","ייעוץ פיתוח חוץ|יח'",'גינת גג, לא דשא|מ"ר'),
@@ -123,12 +123,21 @@ const TPL={
   ...G('תשתית עירונית',...['חשמל','מים','ביוב','בזק/HOT'].map(x=>x+"|קומפ'"))].map(([g,d,u])=>({g,d,u}))};
 const RK=['i','g','w','d','u','q','up','e','k','a','pd','n'], tidy=r=>Object.fromEntries(RK.filter(k=>r[k]!=null&&r[k]!=='').map(k=>[k,r[k]]));
 for(const k in TPL)TPL[k]=TPL[k].map((r,n)=>tidy({i:'t'+n,...r}));      // i: the line's own id, so that two people can work in one table
-const cent=x=>Math.round(x*100)/100, calcRows=(f,k)=>f[k]?f[k].map((r,n)=>r.i?r:tidy({i:'x'+n,...r})):TPL[k];
+const cent=x=>Math.round(x*100)/100, calcRows=(f,k)=>f[k]?(k==='calcB'?splitB:x=>x)(f[k].map((r,n)=>r.i?r:tidy({i:'x'+n,...r}))):TPL[k];
+/* building has three lists of its own (D-017). A line saved before that held all three amounts: it is read as up to three lines, and the note goes with Quanto when there is one */
+const BG=['אפיון בכללי אצבע','קוואנטו','בפועל'];
+function splitB(rows){return rows.flatMap(r=>{if(BG.includes(r.g))return [r];const o=[],{e,k,pd,n,...x}=r;
+  if(e!=null||(k==null&&pd==null))o.push({...x,g:BG[0],e});if(k!=null)o.push({...x,i:r.i+'-k',g:BG[1],k});if(pd!=null)o.push({...x,i:r.i+'-p',g:BG[2],pd});
+  (o.find(x=>x.k!=null)||o[0]).n=n;return o.map(tidy)}).sort((a,b)=>BG.indexOf(a.g)-BG.indexOf(b.g))}
+/* the first estimate for the client (D-018): typed by hand, apart from the budget. The second line includes the first, so the total counts planning once */
+const firstSum=x=>{x=x||{};const n=l=>{l=l.filter(v=>v!=null);return l.length?cent(l.reduce((a,b)=>a+b,0)):null};
+  return {two:n([x.p,x.fee]),all:n([x.p,x.fee,x.b,x.g,x.f]),none:[['p','תכנון'],['fee','אגרות'],['b','בינוי'],['g','גנטיקה'],['f','הלבשה']].filter(([k])=>x[k]==null).map(a=>a[1])}};
 const filled=r=>['q','up','e','k','a','pd'].some(k=>r[k]!=null)||!!r.n;
-const expOf=(k,r)=>k==='calcF'?(r.q!=null&&r.up!=null?cent(r.q*r.up):null):r.k??r.e??null;            // Quanto tightens the estimate, line by line
+const expOf=(k,r)=>k==='calcF'?(r.q!=null&&r.up!=null?cent(r.q*r.up):null):r.k??r.e??null;
 /* null = nothing typed yet, which is not the same as zero */
 const sumBy=(rows,fn)=>{const x=rows.map(fn).filter(v=>v!=null);return x.length?cent(x.reduce((a,b)=>a+b,0)):null};
-const calcSum=(f,k)=>({exp:sumBy(calcRows(f,k),r=>expOf(k,r)),agr:sumBy(calcRows(f,k),r=>r.a),paid:sumBy(calcRows(f,k),r=>r.pd),est:k==='calcF'?null:sumBy(calcRows(f,k),r=>r.e),qua:calcRows(f,k).some(r=>r.k!=null)?sumBy(calcRows(f,k),r=>r.k??r.e):null});
+/* building: Quanto is a list of its own, and once it has an amount it replaces the whole estimate */
+const calcSum=(f,k)=>({exp:(k==='calcB'?sumBy(calcRows(f,k),r=>r.k):null)??sumBy(calcRows(f,k),r=>expOf(k,r)),agr:sumBy(calcRows(f,k),r=>r.a),paid:sumBy(calcRows(f,k),r=>r.pd),est:k==='calcF'?null:sumBy(calcRows(f,k),r=>r.e),qua:sumBy(calcRows(f,k),r=>r.k)});
 /* the history keeps only the lines that changed, not the whole calculator every time */
 const slim=(k,v,other)=>k in TPL&&v?v.filter(r=>!(other||TPL[k]).some(o=>same(o,r))):v;
 /* Two people in the same table: cell by cell. mine wins only where the other one did not touch the same cell (or when force) */
@@ -146,4 +155,4 @@ function logCalc(log,e){const p=log.at(-1);
   if(!p||p.id!==e.id||p.field!==e.field||p.who!==e.who||new Date(e.at)-new Date(p.at)>18e5)return log.push(e);
   const ids=(...l)=>new Set(l.flatMap(x=>x||[]).map(r=>r.i)),c=ids(e.old,e.new),had=ids(p.old,p.new),more=(e.old||[]).filter(r=>!had.has(r.i));
   p.new=[...(p.new||[]).filter(r=>!c.has(r.i)),...(e.new||[])];p.old=p.old||more.length?[...(p.old||[]),...more]:null;p.at=e.at}
-if(typeof module!=='undefined')module.exports={mergeRows,TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,docsApi,badName,DOCS,Conflict};
+if(typeof module!=='undefined')module.exports={calcRows,firstSum,mergeRows,TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,docsApi,badName,DOCS,Conflict};
