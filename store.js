@@ -2,7 +2,7 @@
    file is still that version (If-Match), otherwise try again. */
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
 /* Fields added after the first load: a family without them counts as empty, so opening and saving a form changes nothing. */
-const DEF={first:{},dir:'',exec:'',sched:{},dur:{},began:{}}, val=(f,k)=>f[k]??DEF[k]??null;
+const DEF={first:{},dir:'',exec:'',sched:{},dur:{},began:{},start:{},steps:{}}, val=(f,k)=>f[k]??DEF[k]??null;
 class Conflict extends Error{constructor(fields,theirs,log){super('conflict');this.fields=fields;this.theirs=theirs;this.log=log}}
 /* change = {id, base:{field:value before the edit}, patch:{field:new value}, force} ; id=null adds patch as a new family */
 function applyChange(doc,ch,who,at){
@@ -85,10 +85,16 @@ const STD={'אפיון':1,'תכנון ראשוני':3,'אומדן ותקציב':
 const isoOf=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 /* 31.1 + a month = the last day of February; half a month = 15 days */
 function addM(x,m){const d=new Date(x+'T12:00'),w=Math.trunc(m),n=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+w);d.setDate(Math.min(n,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));d.setDate(d.getDate()+Math.round((m-w)*30));return isoOf(d)}
+const addD=(x,n)=>{const d=new Date(x+'T12:00');d.setDate(d.getDate()+n);return isoOf(d)},diffD=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+/* the length between two dates in the unit of the schedule: whole months, and days as parts of 30 (the reverse of addM) */
+function monthsOf(a,b){let w=0;while(addM(a,w+1)<=b)w++;return Math.round((w+Math.min(diffD(addM(a,w),b),29)/30)*100)/100}
+/* the sub-stages of a stage (D-019): l days long, o days from the start of the stage. Without o: right after the ones before it */
+function stepRows(f,s,from){let t=0;return (f.steps?.[s]||[]).map(x=>{const o=x.o??t;t=Math.max(t,o+x.l);return {...x,off:o,start:addD(from,o),end:addD(from,o+x.l)}})}
 const durOf=(f,s)=>f.dur?.[s]??STD[s]??null;
 /* when the current stage began: typed by a person, otherwise the day the stage was changed in the dashboard */
 function beganOf(f,S,log){const s=S[f.stage],l=(log||[]).filter(x=>x.id===f.id&&x.field==='stage').at(-1);return f.began?.[s]||(l&&l.new===f.stage?isoOf(new Date(l.at)):'')}
 /* Only what is left: each stage starts when the one before it ends. A date typed for a stage replaces the calculation.
+   A stage moved by a person (start, D-019) begins on that date, also while the one before it still runs; those after it follow whichever ends last.
    A stage that is already late ends today at the earliest. guess = the start of the current stage is unknown, so it is counted from today. */
 function forecast(f,S,log,today){
   if(f.stage==null)return null;
@@ -97,8 +103,8 @@ function forecast(f,S,log,today){
     if(i<f.stage)return {s,dur,man,end:man,state:'done'};
     if(dur==null&&!man)none.push(s);
     if(i===f.stage){const b=beganOf(f,S,log),due=man||(b&&dur!=null?addM(b,dur):'');guess=!due;if(due&&due<today)late=due;
-      t=due?(due>today?due:today):addM(today,dur||0);return {s,dur,man,began:b,due,end:t,state:'now'}}
-    const skip=!!man&&man<t;t=man&&!skip?man:addM(t,dur||0);return {s,dur,man,skip,end:t,state:'next'}});
+      t=due?(due>today?due:today):addM(today,dur||0);return {s,dur,man,began:b,due,start:b||today,end:t,state:'now'}}
+    const put=f.start?.[s]||'',from=put?(put>today?put:today):t,skip=!!man&&man<from,end=man&&!skip?man:addM(from,dur||0);if(end>t)t=end;return {s,dur,man,skip,put:!!put,start:from,end,state:'next'}});
   return {rows,end:t,guess,late,none};
 }
 /* ---------- the budget calculators (D-012): the lines of the company's workbook, no amounts. A family without its own copy shows the template ----------
@@ -155,4 +161,4 @@ function logCalc(log,e){const p=log.at(-1);
   if(!p||p.id!==e.id||p.field!==e.field||p.who!==e.who||new Date(e.at)-new Date(p.at)>18e5)return log.push(e);
   const ids=(...l)=>new Set(l.flatMap(x=>x||[]).map(r=>r.i)),c=ids(e.old,e.new),had=ids(p.old,p.new),more=(e.old||[]).filter(r=>!had.has(r.i));
   p.new=[...(p.new||[]).filter(r=>!c.has(r.i)),...(e.new||[])];p.old=p.old||more.length?[...(p.old||[]),...more]:null;p.at=e.at}
-if(typeof module!=='undefined')module.exports={calcRows,firstSum,mergeRows,TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,docsApi,badName,DOCS,Conflict};
+if(typeof module!=='undefined')module.exports={addD,diffD,monthsOf,stepRows,calcRows,firstSum,mergeRows,TPL,tidy,calcSum,expOf,forecast,addM,STD,applyChange,saveChange,demoStore,graphStore,docsApi,badName,DOCS,Conflict};

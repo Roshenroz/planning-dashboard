@@ -115,9 +115,9 @@ const area=(n,l,val='',r=4)=>`<label class="w">${l}<textarea name="${n}" rows="$
 const sel=(n,l,opts,val)=>`<label>${l}<select name="${n}">${opts.map(o=>Array.isArray(o)?o:[o,o||'לא צוין']).map(([k,t])=>`<option value="${esc(k)}" ${String(val??'')===String(k)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
 const acts=t=>`<div id="cf"></div><div class="act"><button class="btn" type="submit">${t||'שמירה'}</button><button class="btn g" type="button" id="cancel">ביטול</button></div>`;
 const num=x=>{x=String(x).replace(/[,₪\s]/g,'');if(x==='')return null;if(!/^\d+(\.\d+)?$/.test(x))throw new Error('סכום צריך להיות מספר: '+x);return Number(x)};
-const NAMES={first:'אפיון ראשוני',dir:'תיקיית המסמכים בשרפוינט',rep:'סיכום למשפחה',status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
+const NAMES={start:'לו"ז, הזזת שלבים',steps:'לו"ז, תתי-שלבים',first:'אפיון ראשוני',dir:'תיקיית המסמכים בשרפוינט',rep:'סיכום למשפחה',status:'סטטוס',stage:'שלב',verify:'אימות השלב',track:'הליך מיוחד',next:'הצעד הבא',wait:'אצל מי',meet:'פגישה',budget:'תקציב',cons:'יועצים',gen:'גנטיקה',note:'מקור ולבדיקה',p1:'בן/בת זוג 1',p2:'בן/בת זוג 2',addr:'כתובת',t1:'טלפון 1',t2:'טלפון 2',m1:'מייל 1',m2:'מייל 2',name:'שם משפחה',new:'משפחה חדשה',exec:'צפי יציאה לביצוע',sched:'לו"ז, תאריכי סיום',dur:'לו"ז, משך שלבים',began:'לו"ז, תחילת שלב',calcP:'תקציב תכנון',calcB:'תקציב בינוי',calcF:'תקציב הלבשה'};
 function show1(k,x){
- if(x==null||x==='')return 'ריק';if(k=='stage')return S[x];if(k=='verify')return x?'לאימות':'אומת';if(k=='meet')return meet({meet:x});if(k=='exec')return monthY(x);if(k=='dur')return Object.entries(x).map(([s,m])=>s+': '+months(m)).join('\n')||'לפי הסטנדרט';if(k=='sched'||k=='began')return Object.entries(x).map(([s,d])=>s+': '+dmy(d)).join('\n')||'ריק';
+ if(x==null||x==='')return 'ריק';if(k=='stage')return S[x];if(k=='verify')return x?'לאימות':'אומת';if(k=='meet')return meet({meet:x});if(k=='exec')return monthY(x);if(k=='dur')return Object.entries(x).map(([s,m])=>s+': '+months(m)).join('\n')||'לפי הסטנדרט';if(k=='steps')return Object.entries(x).filter(e=>e[1].length).map(([s,l])=>s+': '+l.map(y=>`${y.n} (${days(y.l)})`).join(', ')).join('\n')||'ריק';if(k=='sched'||k=='began'||k=='start')return Object.entries(x).map(([s,d])=>s+': '+dmy(d)).join('\n')||'ריק';
  if(k=='cons')return x.map(c=>[[c.role,c.name].filter(Boolean).join(': '),c.price!=null?nisT(c.price):'',c.state].filter(Boolean).join(', ')).join('\n')||'ריק';
  if(k=='gen')return x.map(g=>[g.what,g.cost!=null?nisT(g.cost):'',g.state].filter(Boolean).join(', ')).join('\n')||'ריק';
  if(k=='first')return [...FL.filter(l=>x[l[0]]!=null).map(l=>`${l[1]}: ${nisT(x[l[0]])}`),x.note].filter(Boolean).join('\n')||'ריק';
@@ -231,18 +231,74 @@ function money(f){
 /* ---------- schedule: a target date for each stage, and the month the building is expected to start ---------- */
 const MON=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
 const monthY=x=>x?MON[+x.slice(5)-1]+' '+x.slice(0,4):'', iso=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-const days=n=>n==1?'יום':n==2?'יומיים':n+' ימים', months=m=>m==1?'חודש':m==2?'חודשיים':m==.5?'חצי חודש':m==1.5?'חודש וחצי':m+' חודשים';
+const days=n=>n==1?'יום':n==2?'יומיים':n+' ימים', months=m=>m==1?'חודש':m==2?'חודשיים':m==.5?'חצי חודש':m==1.5?'חודש וחצי':m*2%1?[Math.trunc(m)&&months(Math.trunc(m)),days(Math.round(m%1*30))].filter(Boolean).join(' ו').replace(/ו(\d)/,'ו-$1'):m+' חודשים';
 const fc=f=>forecast(f,S,D.log,iso()), late=f=>{const d=fc(f)?.late;return d?Math.round((dt(iso())-dt(d))/day):0};
 /* what a person typed wins; otherwise the month in which the schedule ends */
 function execT(f){if(f.exec)return esc(monthY(f.exec))+(f.exec<iso().slice(0,7)?' <span class="tag r">עבר המועד</span>':'');
  const c=fc(f);return c?`${esc(monthY(c.end.slice(0,7)))}${c.guess||c.none.length?' <span class="tag">משוער</span>':''}`:'<span class="sub">לא נקבע</span>'}
-function schedT(f){const c=fc(f),n=late(f);
+const schedT=f=>fc(f)?`<div id="tl"></div><details class="chk"><summary>פירוט בטבלה</summary>${schedB(f)}</details>`:schedB(f);
+function schedB(f){const c=fc(f),n=late(f);
  if(!c)return `<p>הפרויקט בהליך שלא מופיע בשבעת השלבים, ולכן אין חישוב אוטומטי.</p><p>צפי יציאה לביצוע: ${execT(f)}</p>`;
  return `<p class="big">צפי לסיום התהליך: <b>${dmy(c.end)}</b>${c.guess||c.none.length?' <span class="tag">משוער</span>':''}</p>
  ${c.guess?`<p class="miss">לא ידוע מתי התחיל השלב הנוכחי, ולכן החישוב מתחיל מהיום. כדי לדייק, ממלאים את תאריך ההתחלה בעריכה.</p>`:''}${c.none.length?`<p class="miss">לא נקבע משך ל${c.none.map(esc).join(', ')}, ולכן הזמן הזה לא נכלל בצפי.</p>`:''}
- <div class="scr"><table><thead><tr><th>שלב</th><th>משך</th><th>סיום צפוי</th><th>מצב</th></tr></thead><tbody>${c.rows.map(r=>`<tr${r.state=='now'?' class="cur"':''}><td>${esc(r.s)}</td><td>${r.dur==null?'<span class="sub">לא נקבע</span>':months(r.dur)+(f.dur?.[r.s]!=null?' <span class="tag">תוקן</span>':'')}</td><td class="n">${r.state=='done'&&!r.end?'':dmy(r.end)}${r.man&&!r.skip&&r.state!='done'?' <span class="tag">נקבע ידנית</span>':''}${r.skip?`<div class="miss">התאריך שהוזן, ${dmy(r.man)}, מוקדם מסיום השלב הקודם ולא נלקח בחשבון</div>`:''}</td>
+ <div class="scr"><table><thead><tr><th>שלב</th><th>משך</th><th>סיום צפוי</th><th>מצב</th></tr></thead><tbody>${c.rows.map(r=>`<tr${r.state=='now'?' class="cur"':''}><td>${esc(r.s)}</td><td>${r.dur==null?'<span class="sub">לא נקבע</span>':months(r.dur)+(f.dur?.[r.s]!=null?' <span class="tag">תוקן</span>':'')}</td><td class="n">${r.state=='done'&&!r.end?'':dmy(r.end)}${r.man&&!r.skip&&r.state!='done'?' <span class="tag">נקבע ידנית</span>':''}${r.put?` <span class="tag">הוזז, מתחיל ב-${dmy(r.start)}</span>`:''}${r.skip?`<div class="miss">התאריך שהוזן, ${dmy(r.man)}, מוקדם מסיום השלב הקודם ולא נלקח בחשבון</div>`:''}</td>
   <td>${r.state=='done'?'הושלם':r.state=='now'?'השלב הנוכחי'+(r.began?`<div class="sub">התחיל ב-${dmy(r.began)}</div>`:'')+(n?` <span class="tag r">באיחור של ${days(n)}</span>`:''):''}</td></tr>`).join('')}</tbody>
  <tfoot><tr><td colspan="2">צפי יציאה לביצוע</td><td colspan="2">${execT(f)}${f.exec?`<div class="sub">נקבע ידנית. לפי הלו"ז: ${monthY(c.end.slice(0,7))}</div>`:''}</td></tr></tfoot></table></div>`}
+/* ---------- the schedule on a time line (D-019): time runs from right to left, like the stages above. Drag a bar to move it, its left edge to change its length ---------- */
+const TZ=[1,1.7,2.6,4,7];let tz=2,tlAt={id:''};
+const TK=['dur','start','sched','began','steps'],tLast=x=>x.at(-1);
+function schedL(f,root){const el=root.querySelector('#tl');if(!el)return;
+ let w=Object.fromEntries(TK.map(k=>[k,structuredClone(val(f,k))])),base=structuredClone(w),undo=[],dirty=false,timer=0,rng=null,drag=null;if(tlAt.id!==f.id)tlAt={id:f.id,x:null};
+ const cur1=()=>forecast({...f,...w},S,D.log,iso());
+ el.innerHTML=`<div class="tlh"><p class="big" id="tle"></p><div class="act top0"><button type="button" class="btn g" data-go="1" aria-label="אחורה בזמן">→</button><button type="button" class="btn g" data-go="0">היום</button><button type="button" class="btn g" data-go="-1" aria-label="קדימה בזמן">←</button><button type="button" class="btn g" data-z="-1" aria-label="הקטנת התצוגה">−</button><button type="button" class="btn g" data-z="1" aria-label="הגדלת התצוגה">+</button><button type="button" class="btn g" id="tlu" disabled>ביטול הזזה</button></div></div><div id="tlw"></div>
+ <div class="tls" tabindex="-1"><div class="tlc"></div></div><p class="sub">גוררים פס כדי להזיז אותו, ואת הקצה השמאלי שלו כדי להאריך או לקצר. לחיצה על פס פותחת תאריכים מדויקים. השלבים הבאים זזים בהתאם. <span class="sv" id="tls8" role="status"></span></p>`;
+ const sc=el.querySelector('.tls'),box=el.querySelector('.tlc'),say=(t,e)=>{const x=$('tls8');if(x){x.textContent=t;x.classList.toggle('miss',!!e)}};
+ const range=c=>{const a=[iso()],b=[c.end,addM(iso(),9)];c.rows.forEach((r,i)=>{const p=span(r,i,c);if(p){a.push(p[0]);b.push(p[1]);stepRows({...f,...w},r.s,p[0]).forEach(x=>{a.push(x.start);b.push(x.end)})}});return [a.sort()[0].slice(0,8)+'01',addM(tLast(b.sort()).slice(0,8)+'01',3)]};
+ /* a finished stage has a bar only when both of its dates are known */
+ const span=(r,i,c)=>{if(r.state!='done')return [r.start,r.end];const a=w.began?.[r.s],b=r.man||w.began?.[S[i+1]]||(i+1===f.stage?c.rows[i+1].began:'');return a&&b&&b>a?[a,b]:null};
+ function draw(){const c=cur1(),P=TZ[tz];if(!drag)rng=range(c);const [A,Z]=rng,W=diffD(A,Z)*P,X=d=>diffD(A,d)*P,t0=iso();
+  const mon=[];for(let m=A;m<Z;m=addM(m,1))mon.push(m);
+  const bar=(k,a,b,cl,txt,fix)=>`<${fix?'div':'button type="button"'} class="tb ${cl}" data-b="${esc(k)}" style="inset-inline-start:${X(a)}px;width:${Math.max(diffD(a,b)*P,6)}px" ${fix?'':`aria-label="${esc(txt)}, ${dmy(a)} עד ${dmy(b)}. חיצים מזיזים, Shift עם חיצים משנה משך, Enter פותח תאריכים"`} title="${esc(txt)}: ${dmy(a)} עד ${dmy(b)}"><span>${diffD(a,b)*P>84?dm(a)+'–'+dm(b):''}</span>${fix?'':'<i data-e></i>'}</${fix?'div':'button'}>`;
+  const row=(l,b,cl='')=>`<div class="tr1 ${cl}"><div class="tlb">${l}</div><div class="tln" style="width:${W}px">${b}</div></div>`;
+  let warn=[];const body=c.rows.map((r,i)=>{const p=span(r,i,c),st=p?stepRows({...f,...w},r.s,p[0]):(w.steps[r.s]||[]).map(x=>({...x}));
+   return row(`<b>${esc(r.s)}</b><span class="sub">${r.state=='done'?'הושלם':r.dur==null&&!r.man?'<span class="miss">לא נקבע משך</span>':months(monthsOf(r.start,r.end)||0)}${r.state=='now'?' · עכשיו':''}${r.put?' · הוזז':''}${r.state=='now'&&r.due&&r.due<t0?' · <span class="miss">באיחור</span>':''}</span><button type="button" class="lnk ad" data-ad="${i}" title="הוספת תת-שלב" aria-label="הוספת תת-שלב ל${esc(r.s)}">+ תת-שלב</button>`,p?bar('s'+i,p[0],p[1],r.state,r.s,r.state=='done'):'')
+   +st.map((x,j)=>{const ov=p&&x.end>p[1]&&r.state!='done';if(ov)warn.push(x.n);return row(`<button type="button" class="lnk" data-op="${i}.${j}">${esc(x.n)}</button><span class="sub">${days(x.l)}${ov?' · <span class="miss">חורג מהשלב</span>':''}</span>`,p?bar(i+'.'+j,x.start,x.end,'step',x.n):'','stp')}).join('')}).join('');
+  box.innerHTML=`<div class="tr1 tm"><div class="tlb"></div><div class="tln" style="width:${W}px">${mon.map((m,i)=>`<span style="inset-inline-start:${X(m)}px;width:${diffD(m,addM(m,1))*P}px">${P<2&&i%(P<1.5?3:2)?'':MON[+m.slice(5,7)-1].slice(0,P<4?4:9)+(P<4&&MON[+m.slice(5,7)-1].length>4?"'":'')+(i==0||m.slice(5,7)=='01'||P>=4?' '+m.slice(2,4):'')}</span>`).join('')}</div></div>${body}
+  <div class="tll" aria-hidden="true" style="width:${W}px">${mon.map(m=>`<i style="inset-inline-start:${X(m)}px"></i>`).join('')}<i class="now0" style="inset-inline-start:${X(t0)}px"></i><i class="end0" style="inset-inline-start:${X(c.end)}px"></i></div>`;
+  $('tle').innerHTML=`צפי לסיום התהליך: <b>${dmy(c.end)}</b>${c.guess||c.none.length?' <span class="tag">משוער</span>':''}`;$('tlu').disabled=!undo.length;
+  $('tlw').innerHTML=(c.guess?'<p class="miss">לא ידוע מתי התחיל השלב הנוכחי, ולכן הוא מוצג מהיום. לחיצה על הפס שלו מאפשרת למלא תאריך התחלה.</p>':'')+(f.exec?`<p class="sub">צפי היציאה לביצוע נקבע ידנית ל${monthY(f.exec)}, והזזת שלבים לא משנה אותו. מרוקנים אותו ב"עריכה" כדי שיחושב מהציר.</p>`:'')}
+ const toDay=()=>{sc.scrollLeft=-Math.max(0,diffD(rng[0],iso())*TZ[tz]-70)};
+ /* what a drag, a key or the dates window does; all of them end here */
+ const cut=(o,s)=>{delete o[s]};
+ function move(k,n,edge,from=w){w=structuredClone(from);const [i,j]=k.replace('s','').split('.').map(Number),s=S[i],r=forecast({...f,...from},S,D.log,iso()).rows[i],t=iso();if(!n)return;
+  if(j!=null&&!isNaN(j)){const x=w.steps[s][j],o=stepRows({...f,...from},s,t)[j];if(edge)x.l=Math.max(1,x.l+n);else x.o=Math.max(0,o.off+n);return}
+  if(edge){const e=addD(r.end,n),min=addD(r.start,1),e1=[e,min,...(r.state=='now'?[t]:[])].sort().at(-1);w.dur[s]=monthsOf(r.start,e1);if(w.dur[s]===STD[s])cut(w.dur,s);cut(w.sched,s);return}
+  const a=addD(r.start,n);if(r.state=='now'){w.began[s]=a<t?a:t;return}
+  if(r.man&&!r.skip){w.dur[s]=monthsOf(r.start,r.end);cut(w.sched,s)}w.start[s]=a>t?a:t}
+ const mark=prev=>{if(same(prev,w))return;undo.push(prev);dirty=editing=true;flush=save;say('יש שינויים שעוד לא נשמרו');clearTimeout(timer);timer=setTimeout(save,2000);draw()};
+ const save=()=>{clearTimeout(timer);if(!dirty)return true;dirty=false;editing=false;flush=null;const patch=structuredClone(w),b0=base;base=patch;Object.assign(f,structuredClone(patch));pend++;say('בשמירה...');
+  saving=saving.then(()=>saveChange(store,{id:f.id,base:b0,patch},ME)).then(d=>{D=d;TAG=null;pend--;if(!dirty)say(demo?'נשמר בטיוטה הזו בלבד':'נשמר '+hm(new Date()));const x=$('nowx');if(x&&cur===f.id)x.innerHTML=execT(f)},
+   async e=>{pend--;toast(e instanceof Conflict?'מישהו אחר עדכן את הלו"ז בינתיים. ההזזה האחרונה לא נשמרה':'הלו"ז לא נשמר: '+e.message,1);dirty=editing=false;flush=null;clearTimeout(timer);try{await load();if(el.isConnected||cur===f.id)route(1)}catch(_){say('לא נשמר',1)}});return true};
+ function open(k){const m=$('cm'),[i,j]=k.replace('s','').split('.').map(Number),s=S[i],c=cur1(),r=c.rows[i],isS=k[0]!='s',p=span(r,i,c),x=isS?(p?stepRows({...f,...w},s,p[0])[j]:w.steps[s][j]):r,has=!isS||!!p;
+  m.innerHTML=`<form><b>${isS?'תת-שלב של '+esc(s):esc(s)}</b>${isS?`<label>שם<input name="n" value="${esc(x.n)}" maxlength="60" required></label>`:''}${p?`<label>התחלה<input type="date" name="a" value="${x.start}" required></label><label>סיום<input type="date" name="b" value="${x.end}" required></label>`:''}<div class="act"><button class="btn" type="submit">עדכון</button><button class="btn g" type="button" data-rs>${isS?'הסרה':'ברירת מחדל'}</button></div></form>`;
+  m.querySelector('[data-rs]').onclick=()=>{const prev=w;w=structuredClone(w);if(isS){w.steps[s].splice(j,1);if(!w.steps[s].length)cut(w.steps,s)}else for(const q of ['dur','start','sched'])cut(w[q],s);m.hidePopover();mark(prev)};
+  m.querySelector('form').onsubmit=e=>{e.preventDefault();const E=e.target.elements,prev=w,a=E.a?.value,b=E.b?.value,t=iso();
+   if(p){if(b<=a)return toast('הסיום צריך להיות אחרי ההתחלה',1);if(!isS&&r.state=='now'&&a>t)return toast('השלב הנוכחי כבר התחיל, ולכן תאריך ההתחלה לא יכול להיות בעתיד',1);if(!isS&&r.state=='next'&&a<t)return toast('שלב שעוד לא התחיל לא יכול להתחיל לפני היום',1);if(isS&&a<p[0])return toast('תת-שלב לא יכול להתחיל לפני השלב שלו',1);if(a<'2015'||b>'2100')return toast('תאריך לא תקין',1)}
+   w=structuredClone(w);if(isS){const y=w.steps[s][j];y.n=E.n.value.trim()||y.n;if(p){if(a!==x.start)y.o=diffD(p[0],a);y.l=diffD(a,b)}}
+   else{if(a!==r.start){if(r.state=='now')w.began[s]=a;else w.start[s]=a}if(a!==r.start||b!==r.end){w.dur[s]=monthsOf(a,b);if(w.dur[s]===STD[s])cut(w.dur,s);cut(w.sched,s)}}
+   m.hidePopover();mark(prev)};
+  const at=(el.querySelector(`[data-b="${k}"]`)||el.querySelector(`[data-op="${k}"]`)).getBoundingClientRect();m.showPopover();const W=m.offsetWidth;m.style.left=Math.max(8,Math.min(Math.min(at.right,innerWidth)-W,innerWidth-W-8))+'px';m.style.top=Math.max(8,Math.min(at.bottom+6,innerHeight-m.offsetHeight-8))+'px';if(isS)m.querySelector('[name=n]').select()}
+ box.addEventListener('pointerdown',e=>{if(e.button)return;const b=e.target.closest('button.tb');if(!b){if(e.pointerType=='mouse'&&e.target.closest('.tln'))drag={pan:sc.scrollLeft,x:e.clientX};else return}else drag={k:b.dataset.b,edge:e.target.matches('[data-e]'),x:e.clientX,w0:w,n:0};box.setPointerCapture(e.pointerId);if(b)e.preventDefault()});
+ box.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x;if(drag.pan!=null){sc.scrollLeft=drag.pan-dx;return}const n=-Math.round(dx/TZ[tz]);if(n===drag.n||(!drag.on&&Math.abs(dx)<5))return;drag.on=1;drag.n=n;move(drag.k,n,drag.edge,drag.w0);draw();box.querySelector(`[data-b="${drag.k}"]`)?.classList.add('mv')});
+ const up=e=>{const d=drag;if(!d)return;drag=null;if(d.pan!=null)return;if(e.type=='pointercancel'){w=d.w0;return draw()}if(!d.on)return open(d.k);if(same(d.w0,w))return draw();mark(d.w0)};
+ box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);
+ box.addEventListener('click',e=>{const a=e.target.closest('[data-ad]'),o=e.target.closest('[data-op]'),b=e.target.closest('button.tb');if(o)return open(o.dataset.op);if(b&&e.detail===0)return open(b.dataset.b);
+  if(a){const i=+a.dataset.ad,s=S[i],prev=w;w=structuredClone(w);(w.steps[s]??=[]).push({i:Date.now().toString(36),n:'תת-שלב חדש',l:14});mark(prev);open(i+'.'+(w.steps[s].length-1))}});
+ box.addEventListener('keydown',e=>{const b=e.target.closest('button.tb');if(!b||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();const k=b.dataset.b,prev=w;move(k,e.key=='ArrowLeft'?1:-1,e.shiftKey);mark(prev);box.querySelector(`[data-b="${k}"]`)?.focus({preventScroll:true})});
+ el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>+b.dataset.go?sc.scrollBy({left:+b.dataset.go*sc.clientWidth*.5,behavior:'smooth'}):toDay());
+ el.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{const mid=(-sc.scrollLeft+sc.clientWidth/2-95)/TZ[tz];tz=Math.max(0,Math.min(TZ.length-1,tz+ +b.dataset.z));draw();sc.scrollLeft=-Math.max(0,mid*TZ[tz]-sc.clientWidth/2+95)});
+ $('tlu').onclick=()=>{const p=undo.pop();if(!p)return;const q=w;w=p;mark(q);undo.pop();$('tlu').disabled=!undo.length};
+ sc.onscroll=()=>{tlAt.x=sc.scrollLeft};draw();tlAt.x==null?toDay():sc.scrollLeft=tlAt.x}
 function schedF(f){const from=f.stage??0,s0=S[f.stage];
  return `<div class="g2">${s0?inp('b0',`מתי התחיל השלב הנוכחי (${esc(s0)})`,beganOf(f,S,D.log),'type="date"'):''}${inp('exec','צפי יציאה לביצוע. ריק = לפי הלו"ז',f.exec??'','type="month" placeholder="2027-03"')}</div>
  <p class="sub">משך השלב בחודשים (אפשר חצי, למשל 1.5). תאריך סיום ממלאים רק כדי לקבוע אותו במקום החישוב.</p>
@@ -441,7 +497,7 @@ const T={
  status:['סטטוס',text('status','סטטוס, שורה לכל נושא',7)],
  budget:['תקציב',{subs:[['סיכום',{view:budT,form:f=>`<p class="sub">סכום כללי לשלב ממלאים רק כשאין עדיין פירוט. אחרי שממלאים את הטבלה של השלב, היא קובעת.</p><div class="g2">${STG.map((k,i)=>{const s=calcSum(f,k),e=k=='calcB'?s.est:s.exp;return inp('p'+i,`${CALC[k][0]}: סכום כללי${e!=null?`. לפי הטבלה: ${nis0(e)}`:''}`,f.budget.plan[CALC[k][1]]??'','inputmode="decimal"'+(e!=null?' readonly':''))}).join('')}${inp('qb','קוואנטו: בינוי, סכום כולל'+(calcSum(f,'calcB').qua!=null?'. לפי הטבלה: '+nis0(calcSum(f,'calcB').qua):''),f.budget.quanto['בנייה']??'','inputmode="decimal"'+(calcSum(f,'calcB').qua!=null?' readonly':''))}${inp('qg','קוואנטו: גנטיקה',f.budget.quanto['גנטיקה']??'','inputmode="decimal"')}${inp('src','מקור הסכומים',f.budget.src)}${area('bn','הערות תקציב',f.budget.note)}</div>`,
   make:g=>{const o=e=>Object.fromEntries(e.filter(x=>x[1]!=null));return {budget:{note:g('bn'),src:g('src'),plan:o(STG.map((k,i)=>[CALC[k][1],num(g('p'+i))])),quanto:o([['בנייה',num(g('qb'))],['גנטיקה',num(g('qg'))]])}}}}],...STG.map(calcPart),['אפיון ראשוני',{view:firstV,live:firstL},'q']]}], pay:['תשלומים',{view:payT}],
- sched:['לו"ז',{view:schedT,form:schedF,make:(g,fm,f)=>schedM(f,g)}],
+ sched:['לו"ז',{view:schedT,live:schedL,form:schedF,make:(g,fm,f)=>schedM(f,g)}],
  cons:['יועצים',{parts:[['יועצים',CONS],['גנטיקה',GEN]]}],
  contact:['פרטי קשר',{parts:[['המשפחה',FAMC],['אנשי מקצוע',{...CONS,view:proC}]]}],
  rep:['סיכום למשפחה',{view:repV,live:repL}],
@@ -461,7 +517,7 @@ function fam(f){
  <div>פרויקט ${esc(f.id)}<br>${old(f)?`<span class="tag r">עדכון אחרון ${dm(f.upd)}</span>`:`<span class="sub">עדכון אחרון ${dm(f.upd)}</span>`}</div></div>
  <div class="steps">${S.map((s,i)=>`<div class="${cls(f,i)}">${esc(s)}${i===f.stage&&f.verify?' (לאימות)':''}</div>`).join('')}</div>
  ${f.stage==null?`<p><span class="tag">${esc(f.track||'שלב לאימות')}</span> הפרויקט נמצא בהליך שלא מופיע בשבעת השלבים.</p>`:''}
- <div id="nowbox"><div class="now"><div><span>הצעד הבא</span>${esc(f.next)||'חסר'}</div><div><span>אצל מי</span>${esc(f.wait)||'חסר'}</div>${soon(f)?`<div><span>פגישה</span>${meet(f)}</div>`:''}<div><span>צפי יציאה לביצוע</span>${execT(f)}</div><button class="btn" id="ednow">עדכון שלב וצעד הבא</button></div></div>
+ <div id="nowbox"><div class="now"><div><span>הצעד הבא</span>${esc(f.next)||'חסר'}</div><div><span>אצל מי</span>${esc(f.wait)||'חסר'}</div>${soon(f)?`<div><span>פגישה</span>${meet(f)}</div>`:''}<div><span>צפי יציאה לביצוע</span><b id="nowx" class="nx">${execT(f)}</b></div><button class="btn" id="ednow">עדכון שלב וצעד הבא</button></div></div>
  <div class="tabs" role="tablist">${Object.entries(T).map(([k,[t]])=>`<button role="tab" data-t="${k}">${t}</button>`).join('')}<span class="who" aria-hidden="true">משפחת ${esc(f.name)}</span></div></div><div class="pan" id="pan" role="tabpanel"></div>`;froze();
  $('ednow').onclick=()=>{if(!leave())return;show();editing=true;
   $('nowbox').innerHTML=`<form class="box" id="ed"><div class="g2">${sel('stage','שלב',[...S.map((s,i)=>[i,s]),['','הליך אחר']],f.stage??'')}${inp('track','שם ההליך, אם זה הליך אחר',f.track)}${inp('next','הצעד הבא',f.next)}${sel('wait','אצל מי',['',...WAIT],f.wait)}${inp('meet','פגישה',f.meet,'type="datetime-local"')}<label style="align-self:end"><input type="checkbox" name="ok" ${f.verify?'':'checked'}>השלב נכון ואומת</label></div>${acts()}</form>`;
@@ -511,7 +567,7 @@ addEventListener('beforeunload',e=>{flush?.();if(editing||pend||ups)e.preventDef
 
 /* ---------- start ---------- */
 async function load(){if(pend)await saving;const r=await store.read();D=r.doc;TAG=r.tag;S=D.stages;$('asof').textContent=demo?'טיוטה לניסיון: שינויים נשמרים רק עד סגירת הדף':'עודכן '+hm(new Date())}
-async function poll(){if(editing||pend||ups||document.hidden||document.activeElement?.closest?.('.calc'))return;try{const t=await store.tag();if(t!==TAG&&!editing){await load();if(!editing)route(1)}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, הנתונים אולי לא עדכניים'}}
+async function poll(){if(editing||pend||ups||document.hidden||document.activeElement?.closest?.('.calc')||$('cm').matches(':popover-open')||document.querySelector('.tb.mv'))return;try{const t=await store.tag();if(t!==TAG&&!editing){await load();if(!editing)route(1)}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, הנתונים אולי לא עדכניים'}}
 function gate(m,btn){app.innerHTML=`<div class="box"><p>${esc(m)}</p>${btn?'<button class="btn" id="login">כניסה עם Microsoft</button>':''}</div>`}
 async function start(){
  if(demo){store=demoStore(window.DEMO);ME='טיוטה';await load();return route()}
