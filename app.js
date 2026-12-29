@@ -551,10 +551,10 @@ addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({
 
 /* ---------- home, back, refresh, install ---------- */
 // Every screen opened here is numbered in the browser history, so Back never goes out to the Microsoft sign-in page
-let pos=0;const depth=()=>history.state?.n??0;
+let pos=0;const depth=()=>history.state?.n??0;if(!history.state)history.replaceState({n:0},"");   // the first page is numbered too, so "חזרה" is not offered after coming back to it
 $('cst').onclick=()=>{if(cur!=='costs')location.hash='costs'};
 $('apr').onclick=()=>{if(cur!=='approvals')location.hash='approvals'};
-function nav(){badge();pos=depth();$('home').disabled=$('cst').disabled=$('export').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
+function nav(){badge();pos=depth();$('home').disabled=$('cst').disabled=$('export').disabled=!D;$('back').disabled=!D||(!pos&&!cur);for(const [b,on] of [['home',!cur],['cst',cur==='costs']])on?$(b).setAttribute('aria-current','page'):$(b).removeAttribute('aria-current')}
 $('home').onclick=$('ttl').onclick=()=>{if(!D||!leave())return;st={...ST0};cur?location.hash='':route()};
 $('back').onclick=()=>{if(!leave())return;pos?history.back():location.hash=''};
 $('refresh').onclick=async()=>{if(!D)return location.reload();if(!leave())return;const b=$('refresh');b.disabled=true;b.classList.add('spin');
@@ -577,8 +577,8 @@ $('install').onclick=async()=>{if(!ask)return tell('<h3>התקנת הדשבור�
 addEventListener('beforeunload',e=>{flush?.();if(editing||pend||ups)e.preventDefault()});
 
 /* ---------- start ---------- */
-async function load(){if(pend)await saving;const r=await store.read();D=r.doc;TAG=r.tag;S=D.stages;$('asof').textContent=demo?'טיוטה לניסיון: שינויים נשמרים רק עד סגירת הדף':'עודכן '+hm(new Date())}
-async function poll(){if(editing||pend||ups||document.hidden||document.activeElement?.closest?.('.calc')||$('cm').matches(':popover-open')||document.querySelector('.tb.mv'))return;try{const t=await store.tag();if(t!==TAG&&!editing){await load();if(!editing)route(1)}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, הנתונים אולי לא עדכניים'}}
+async function load(){if(pend)await saving;const r=await store.read();$('net').textContent='';D=r.doc;TAG=r.tag;S=D.stages;$('asof').textContent=demo?'טיוטה לניסיון: שינויים נשמרים רק עד סגירת הדף':'עודכן '+hm(new Date())}
+async function poll(){if(editing||pend||ups||document.hidden||document.activeElement?.closest?.('.calc')||$('cm').matches(':popover-open')||document.querySelector('.tb.mv'))return;try{const t=await store.tag();$('net').textContent='';if(t!==TAG&&!editing){await load();if(!editing)route(1)}}catch(e){$('net').textContent='אין חיבור לשרפוינט, הנתונים אולי לא עדכניים'}}
 function gate(m,btn){app.innerHTML=`<div class="box"><p>${esc(m)}</p>${btn?'<button class="btn" id="login">כניסה עם Microsoft</button>':''}</div>`}
 async function start(){
  if(demo){store=demoStore(window.DEMO);ME='טיוטה';await load();return route()}
