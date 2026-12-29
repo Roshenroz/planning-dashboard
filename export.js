@@ -2,6 +2,8 @@
    THE SAME FILE in company-finance, leads-dashboard, planning-dashboard and fleet-dashboard. The source is company-finance; every deploy script refuses a copy that differs.
    Each dashboard describes its own data in export-sets.js:
    {id: {name, cols: [[title, type]], when: the date column or null, dims: [columns to filter and group by], sum: [columns to add up], hide: [columns not marked at first], rows}}
+   A column may have a third item, its colour: 'up' (green above zero, red below), 'dn' (red), or row => 'up' | 'dn' | ''. Without it only a sum below zero is red.
+   key: one line that explains the colours, written in the file.
    Types: t text, n sum, p percent, i whole number, d date (YYYY-MM-DD), m month (YYYY-MM). */
 (function(root){
 const MON=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'],month=m=>m?MON[+m.slice(5,7)-1]+' '+m.slice(0,4):'בלי תאריך',dmy=d=>`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`;
@@ -13,21 +15,24 @@ function filter(set,f={}){const t=set.cols[set.when]?.[1];return set.rows.filter
   return Object.entries(f.pick||{}).every(([c,vals])=>!vals.length||vals.includes(r[c]))})}
 const total=(set,rows)=>set.sum.map(c=>rows.reduce((s,r)=>s+(r[c]||0),0));
 /* by: a column to group by, or 'month' for the month of the date */
-function summary(set,rows,by){const cols=[[by==='month'?'חודש':by===''||by==null?'':set.cols[by][0],by==='month'?'m':'t'],['שורות','i'],...set.sum.map(c=>set.cols[c])],g=new Map();
+function summary(set,rows,by){const cols=[[by==='month'?'חודש':by===''||by==null?'':set.cols[by][0],by==='month'?'m':'t'],['שורות','i'],...set.sum.map(c=>{const [h,t,k]=set.cols[c];return typeof k==='string'?[h,t,k]:[h,t]})],g=new Map();
   if(by!==''&&by!=null)for(const r of rows){const k=by==='month'?(r[set.when]||'').slice(0,7):r[by];if(!g.has(k))g.set(k,[]);g.get(k).push(r)}
   const keys=[...g.keys()].sort((a,b)=>by==='month'?(a||'9')<(b||'9')?-1:1:String(a).localeCompare(String(b),'he'));
   return {cols,rows:keys.map(k=>[k===''&&by!=='month'?'ללא':k,g.get(k).length,...total(set,g.get(k))]),foot:['סה"כ',rows.length,...total(set,rows)]}}
 
+/* the colour of one value: 1 green, 2 red, 0 none. A rule that is a function needs the whole row, so it is not used on totals */
+const tone=(c,v,r,total)=>{const k=c?.[2];if(!k||v==null||v==='')return 0;if(typeof k==='function')return total?0:({up:1,dn:2})[k(r.src||r)]||0;if(typeof v!=='number'||Math.abs(v)<(c[1]==='p'?.005:.5))return 0;return k==='dn'||v<0?2:1};
 const enc=new TextEncoder(),X=s=>String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const col=i=>i<26?String.fromCharCode(65+i):col(Math.floor(i/26)-1)+String.fromCharCode(65+i%26),serial=d=>Math.round(Date.parse(d+'T00:00Z')/864e5)+25569;
 const ST={t:0,n:2,d:3,p:4,i:5},BOLD={t:6,n:7,d:6,p:6,i:8,m:6};
 /* text is always written as text (inlineStr), so nothing that came from Odoo can run as a formula */
-function cell(ref,v,t,bold){const st=bold?BOLD[t]:ST[t]??0;if(v==null||v==='')return t==='m'?cell(ref,month(''),'t',bold):bold?`<c r="${ref}" s="${st}"/>`:'';
+/* styles 0-8 are plain, 9-17 the same in green, 18-26 in red */
+function cell(ref,v,t,bold,k=0){const st=(bold?BOLD[t]:ST[t]??0)+9*k;if(v==null||v==='')return t==='m'?cell(ref,month(''),'t',bold):bold?`<c r="${ref}" s="${st}"/>`:'';
   if((t==='n'||t==='p'||t==='i')&&typeof v==='number')return `<c r="${ref}" s="${st}"><v>${t==='p'?Math.round(v*1e4)/1e4:Math.round(v*100)/100}</v></c>`;
   if(t==='d'&&/^\d{4}-/.test(v))return `<c r="${ref}" s="${st}"><v>${serial(v)}</v></c>`;
-  return `<c r="${ref}" t="inlineStr" s="${bold?6:0}"><is><t xml:space="preserve">${X(t==='m'&&/^\d{4}-/.test(v)?month(v):v)}</t></is></c>`}
+  return `<c r="${ref}" t="inlineStr" s="${(bold?6:0)+9*k}"><is><t xml:space="preserve">${X(t==='m'&&/^\d{4}-/.test(v)?month(v):v)}</t></is></c>`}
 function sheet(s){const n=s.cols.length,all=[...s.rows,...(s.foot?[s.foot]:[])],w=s.cols.map(([h,t],i)=>Math.min(60,Math.max(h.length+4,t==='n'?14:t==='d'?12:t==='m'?14:8,...all.map(r=>['t'].includes(t)?String(r[i]??'').length+2:0))));
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${w.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData><row r="1">${s.cols.map(([h],i)=>`<c r="${col(i)}1" t="inlineStr" s="1"><is><t>${X(h)}</t></is></c>`).join('')}</row>${all.map((r,k)=>`<row r="${k+2}">${r.map((v,i)=>cell(col(i)+(k+2),v,s.foot&&k===all.length-1&&i===0?'t':s.cols[i][1],s.foot&&k===all.length-1)).join('')}</row>`).join('')}</sheetData>${s.rows.length&&!s.plain?`<autoFilter ref="A1:${col(n-1)}${s.rows.length+1}"/>`:''}</worksheet>`}
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${w.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData><row r="1">${s.cols.map(([h],i)=>`<c r="${col(i)}1" t="inlineStr" s="1"><is><t>${X(h)}</t></is></c>`).join('')}</row>${all.map((r,k)=>`<row r="${k+2}">${r.map((v,i)=>cell(col(i)+(k+2),v,s.foot&&k===all.length-1&&i===0?'t':s.cols[i][1],s.foot&&k===all.length-1,s.foot&&k===all.length-1&&i===0?0:tone(s.cols[i],v,r,s.foot&&k===all.length-1))).join('')}</row>`).join('')}</sheetData>${s.rows.length&&!s.plain?`<autoFilter ref="A1:${col(n-1)}${s.rows.length+1}"/>`:''}</worksheet>`}
 const T=[...Array(256)].map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^n>>>1:n>>>1;return n>>>0}),crc=b=>{let c=~0;for(const x of b)c=T[(c^x)&255]^c>>>8;return ~c>>>0};
 function zip(files){const out=[],dir=[];let at=0;const le=(...p)=>Uint8Array.from(p.flatMap(([v,n])=>[...Array(n)].map((_,i)=>v>>>8*i&255)));
   for(const [name,text] of files){const f=enc.encode(name),b=enc.encode(text),h=[[20,2],[0x800,2],[0,2],[0,2],[0x21,2],[crc(b),4],[b.length,4],[b.length,4],[f.length,2],[0,2]];
@@ -40,13 +45,13 @@ function xlsx(sheets){const H='<?xml version="1.0" encoding="UTF-8" standalone="
     ['_rels/.rels',`${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${O}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ['xl/workbook.xml',`${H}<workbook xmlns="${M}" xmlns:r="${O}"><sheets>${sheets.map((s,i)=>`<sheet name="${X(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels',`${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${O}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml',`${H}<styleSheet xmlns="${M}"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0;[Red]\\-#,##0"/><numFmt numFmtId="165" formatCode="dd\\/mm\\/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1ECE5"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="9">${xf(0,0,0)}${xf(0,1,2)}${xf(164,0,0)}${xf(165,0,0)}${xf(9,0,0)}${xf(1,0,0)}${xf(0,1,2)}${xf(164,1,2)}${xf(1,1,2)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ['xl/styles.xml',`${H}<styleSheet xmlns="${M}"><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0;[Red]\\-#,##0"/><numFmt numFmtId="165" formatCode="dd\\/mm\\/yyyy"/><numFmt numFmtId="166" formatCode="#,##0;\\-#,##0"/></numFmts><fonts count="6"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font>${['2F7A4E','9C4E3F'].map(c=>['','<b/>'].map(b=>`<font>${b}<sz val="11"/><color rgb="FF${c}"/><name val="Arial"/></font>`).join('')).join('')}</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1ECE5"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="27">${[0,1,2].map(k=>[[0,0,0],[0,1,2],[k?166:164,0,0],[165,0,0],[9,0,0],[1,0,0],[0,1,2],[k?166:164,1,2],[1,1,2]].map(([n,f,b])=>xf(n,f+2*k,b)).join('')).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
     ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheet(s)])])}
 /* only the chosen columns */
-const cut=(set,rows,on)=>{const k=set.cols.map((_,i)=>i).filter(i=>on.includes(i));return {cols:k.map(i=>set.cols[i]),rows:rows.map(r=>k.map(i=>r[i]))}};
+const cut=(set,rows,on)=>{const k=set.cols.map((_,i)=>i).filter(i=>on.includes(i));return {cols:k.map(i=>set.cols[i]),rows:rows.map(r=>Object.assign(k.map(i=>r[i]),{src:r}))}};
 
 /* ---------- PDF: every page is drawn on a canvas, so Hebrew comes out as on the screen ---------- */
-const INK='#262E40',RED='#9C4E3F',PW=842,PH=595,PM=30,Z=2.2;
+const INK='#262E40',RED='#9C4E3F',GREEN='#2F7A4E',PW=842,PH=595,PM=30,Z=2.2;
 const show=(v,t)=>v==null||v===''?t==='m'?month(''):'':t==='d'?/^\d{4}-/.test(v)?dmy(v):String(v):t==='m'?/^\d{4}-/.test(v)?month(v):String(v):typeof v==='number'?t==='p'?Math.round(v*100)+'%':(Math.round(v)<0?'\u2212':'')+Math.abs(Math.round(v)).toLocaleString('he-IL'):String(v);
 function pdfFile(pages){const enc=new TextEncoder(),out=[],at=[];let n=0;const add=x=>{const b=typeof x==='string'?enc.encode(x):x;out.push(b);n+=b.length},obj=(...p)=>{at.push(n);add(at.length+' 0 obj\n');p.forEach(add);add('\nendobj\n')};
   add('%PDF-1.4\n');obj('<</Type/Catalog/Pages 2 0 R>>');obj(`<</Type/Pages/Kids[${pages.map((_,i)=>3+i*3+' 0 R').join(' ')}]/Count ${pages.length}>>`);
@@ -70,7 +75,7 @@ async function pdf({title,sub,foot,parts}){await document.fonts?.ready;const fam
   page();x.fillStyle=INK;x.fillRect(0,0,PW,52);x.fillStyle=RED;x.fillRect(0,52,PW,3);text(title,W,33,18,'#FFFFFF',1);y=70;x.font=font(9);for(const s of sub)for(const l of wrap(x,s,PW-2*PM)){text(l,W,y,9,'#5C6B89');y+=13}
   for(const s of parts){const {f,w}=layout(x,s,font),lh=f*1.35,row=async(r,kind)=>{x.font=font(f,kind);const c=s.cols.map(([,t],i)=>{const l=wrap(x,kind===1?r[i]:show(r[i],kind===2&&i===0?'t':t),w[i]-8);return l.length>28?[...l.slice(0,27),'…']:l}),h=Math.max(...c.map(l=>l.length))*lh+5;
       if(y+h>PH-28){await close();page();if(kind!==1)await row(s.cols.map(q=>q[0]),1)}
-      if(kind){x.fillStyle='#F1ECE5';x.fillRect(PM,y,PW-2*PM,h)}let r0=W;c.forEach((l,i)=>{const neg=typeof r[i]==='number'&&r[i]<-.5&&kind!==1;l.forEach((q,k)=>text(q,r0-4,y+lh*(k+.85)+1,f,neg?RED:INK,kind?1:0,typeof r[i]==='number'));r0-=w[i]});y+=h;x.fillStyle='#D9DCE4';x.fillRect(PM,y-.5,PW-2*PM,.5)};
+      if(kind){x.fillStyle='#F1ECE5';x.fillRect(PM,y,PW-2*PM,h)}let r0=W;c.forEach((l,i)=>{const k=kind===1||kind===2&&i===0?0:tone(s.cols[i],r[i],r,kind===2),c1=k===1?GREEN:k===2||typeof r[i]==='number'&&r[i]<-.5&&kind!==1?RED:INK;l.forEach((q,n)=>text(q,r0-4,y+lh*(n+.85)+1,f,c1,kind?1:0,typeof r[i]==='number'));r0-=w[i]});y+=h;x.fillStyle='#D9DCE4';x.fillRect(PM,y-.5,PW-2*PM,.5)};
     if(y>PH-110){await close();page()}y+=8;text(s.title,W,y+10,12,RED,1);y+=18;await row(s.cols.map(q=>q[0]),1);for(const r of s.rows)await row(r,0);if(s.foot)await row(s.foot,2);y+=10}
   await close();return pdfFile(done)}
 
@@ -101,7 +106,7 @@ function open(o){let d=document.getElementById('xp');if(!d){const st=document.cr
     if(k==='from'||k==='to'){c[k]=typed(t.value);if(c[k])t.value=dmy(c[k])}else if(k)c[k]=t.value;
     else if(t.dataset.c){const v=[...d.querySelectorAll(`[data-c="${t.dataset.c}"]:checked`)].map(i=>i.value);if(t.dataset.c==='on')c.on=v.map(Number);else c.pick[t.dataset.c]=v}count()};
   async function save(kind){const s=set(),r=rows(),by=c.by===''||c.by==='month'?c.by:+c.by,z=summary(s,r,by),n=new Date(),day=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,0)}-${String(n.getDate()).padStart(2,0)}`;
-    const info=[['מה יוצא',s.name],['הנתונים',o.asof],...(s.when==null?[]:[['תקופה',c.from||c.to?`${c.from?'מ-'+dmy(c.from):''} ${c.to?'עד '+dmy(c.to):''}`.trim():'הכול']]),...s.dims.map(k=>[s.cols[k][0],(c.pick[k]||[]).map(v=>v||'ללא').join(', ')||'הכול']),...(o.notes?.(c.id)||[]),['לשימוש פנימי','הקובץ לא מוגן בהרשאות של הדשבורד. כל מי שמקבל אותו יכול לקרוא אותו.']];
+    const info=[['מה יוצא',s.name],['הנתונים',o.asof],...(s.when==null?[]:[['תקופה',c.from||c.to?`${c.from?'מ-'+dmy(c.from):''} ${c.to?'עד '+dmy(c.to):''}`.trim():'הכול']]),...s.dims.map(k=>[s.cols[k][0],(c.pick[k]||[]).map(v=>v||'ללא').join(', ')||'הכול']),...(s.key?[['צבעים',s.key]]:[]),...(o.notes?.(c.id)||[]),['לשימוש פנימי','הקובץ לא מוגן בהרשאות של הדשבורד. כל מי שמקבל אותו יכול לקרוא אותו.']];
     const file=`${o.title} - ${s.name} - ${dmy(day).replaceAll('/','-')}`.replace(/[\\/:*?"<>|]/g,'')+'.'+kind,main=cut(s,r,c.on);let b;
     d.querySelectorAll('.go').forEach(x=>x.disabled=true);q('#xn').textContent='הקובץ בהכנה…';
     try{if(kind==='xlsx')b=new Blob([xlsx([{name:'נתונים',...main},{name:'סיכום',...z,plain:true},{name:'על הייצוא',cols:[['פרט','t'],['ערך','t']],rows:info,plain:true}])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -109,5 +114,5 @@ function open(o){let d=document.getElementById('xp');if(!d){const st=document.cr
       const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);d.close()}
     catch(e){count();q('#xn').textContent='הייצוא לא הצליח: '+e.message}}
   start(S[o.first]?o.first:Object.keys(S)[0]);draw();d.showModal()}
-const E={open,filter,summary,xlsx,cut,month,tidy,typed,show};if(typeof module!=='undefined')module.exports=E;else root.XP=E;
+const E={open,filter,summary,xlsx,cut,month,tidy,typed,show,tone};if(typeof module!=='undefined')module.exports=E;else root.XP=E;
 })(globalThis);
