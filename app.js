@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id), app=$('app'), C=window.CFG||{};
 let D=null, S=[], store=null, TAG=null, ME='', editing=false, demo=!!window.DEMO;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const day=864e5, dt=s=>new Date(s), dm=s=>s?dt(s).toLocaleDateString('he-IL',{day:'numeric',month:'numeric'}):'';
+const day=864e5, dt=s=>new Date(s), dm=s=>s?dmy(isoOf(dt(s))):'';   /* every date on the screen is DD/MM/YYYY (יעל 29/12/2026) */
 const today=()=>new Date(new Date().toDateString());
 const old=f=>!!f.upd&&(Date.now()-dt(f.upd))/day>14, soon=f=>!!f.meet&&dt(f.meet)>=today()&&(dt(f.meet)-Date.now())/day<=14;
 const miss='<span class="miss">חסר</span>', v=x=>x?esc(x):miss;
@@ -12,7 +12,16 @@ const WAIT=['משרד','לקוח','יועץ','ועדה'], CST=['','הצעה','א
 const F={all:['משפחות בתכנון',()=>true],soon:['פגישות בשבועיים הקרובים',soon],office:['מחכות לפעולה שלנו',f=>f.wait=='משרד'],old:['בלי עדכון מעל שבועיים',old]};
 // Payments come from Odoo by a scheduled job (D.pay); nothing here edits them
 const pays=f=>D.pay?.fams?.[f.id]||[], isOpen=p=>p.state=='פתוחה'||p.state=='שולמה חלקית', owes=f=>pays(f).some(isOpen);
-const dmy=s=>s?s.split('-').reverse().map(Number).join('.'):'';
+/* Dates that people typed inside a text are shown as DD/MM/YYYY too, when the year is there (יעל 29/12/2026). Display only: fields, links,
+   buttons and file names are not touched, and nothing is saved. A date without a year stays as typed: 5.8 can also be metres. */
+const TYPED=/(?<![\d.\/-])(?:(\d{1,2})([.\/])(\d{1,2})\2(20\d\d)|(20\d\d)-(\d\d)-(\d\d))(?!\d|[.\/-]\d)/g;
+function fullDates(root){
+  const fix=n=>{if(n.parentElement?.closest('a,button,textarea,script,style,bdi,[contenteditable]'))return;
+    const t=n.data.replace(TYPED,(all,d,_,m,y,y2,m2,d2)=>{d=(d||d2).padStart(2,'0');m=(m||m2).padStart(2,'0');return +m>=1&&+m<=12&&+d>=1&&+d<=31?`${d}/${m}/${y||y2}`:all});if(t!==n.data)n.data=t};
+  if(root.nodeType===3)return fix(root);if(root.nodeType!==1)return;
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);while(w.nextNode())fix(w.currentNode)}
+new MutationObserver(l=>{for(const m of l)for(const n of m.addedNodes)fullDates(n)}).observe(document.body,{childList:true,subtree:true});
+const dmy=s=>s?s.split('-').reverse().join('/'):'';
 const payAge=()=>!D.pay?'<p>החשבוניות עוד לא נקראו מאודו.</p>':(Date.now()-dt(D.pay.at))/36e5>60?`<p class="miss">החשבוניות לא עודכנו מאודו מאז ${dm(D.pay.at)}. ייתכן שחסרים תשלומים.</p>`:'';
 F.owe=['עם חשבונית פתוחה',owes];
 const ST0={f:'all',s:null,q:'',wait:'',pro:'',exec:'',mark:'',sort:'',cf:{}};let st={...ST0};
@@ -258,7 +267,7 @@ function schedL(f,root){const el=root.querySelector('#tl');if(!el)return;
  const span=(r,i,c)=>{if(r.state!='done')return [r.start,r.end];const a=w.began?.[r.s],b=r.man||w.began?.[S[i+1]]||(i+1===f.stage?c.rows[i+1].began:'');return a&&b&&b>a?[a,b]:null};
  function draw(){const c=cur1(),P=TZ[tz];if(!drag)rng=range(c);const [A,Z]=rng,W=diffD(A,Z)*P,X=d=>diffD(A,d)*P,t0=iso();
   const mon=[];for(let m=A;m<Z;m=addM(m,1))mon.push(m);
-  const bar=(k,a,b,cl,txt,fix)=>`<${fix?'div':'button type="button"'} class="tb ${cl}" data-b="${esc(k)}" style="inset-inline-start:${X(a)}px;width:${Math.max(diffD(a,b)*P,6)}px" ${fix?'':`aria-label="${esc(txt)}, ${dmy(a)} עד ${dmy(b)}. חיצים מזיזים, Shift עם חיצים משנה משך, Enter פותח תאריכים"`} title="${esc(txt)}: ${dmy(a)} עד ${dmy(b)}"><span>${diffD(a,b)*P>84?dm(a)+'–'+dm(b):''}</span>${fix?'':'<i data-e></i>'}</${fix?'div':'button'}>`;
+  const bar=(k,a,b,cl,txt,fix)=>`<${fix?'div':'button type="button"'} class="tb ${cl}" data-b="${esc(k)}" style="inset-inline-start:${X(a)}px;width:${Math.max(diffD(a,b)*P,6)}px" ${fix?'':`aria-label="${esc(txt)}, ${dmy(a)} עד ${dmy(b)}. חיצים מזיזים, Shift עם חיצים משנה משך, Enter פותח תאריכים"`} title="${esc(txt)}: ${dmy(a)} עד ${dmy(b)}"><span>${diffD(a,b)*P>176?dm(a)+'–'+dm(b):''}</span>${fix?'':'<i data-e></i>'}</${fix?'div':'button'}>`;
   const row=(l,b,cl='')=>`<div class="tr1 ${cl}"><div class="tlb">${l}</div><div class="tln" style="width:${W}px">${b}</div></div>`;
   let warn=[];const body=c.rows.map((r,i)=>{const p=span(r,i,c),st=p?stepRows({...f,...w},r.s,p[0]):(w.steps[r.s]||[]).map(x=>({...x}));
    return row(`<b>${esc(r.s)}</b><span class="sub">${r.state=='done'?'הושלם':r.dur==null&&!r.man?'<span class="miss">לא נקבע משך</span>':months(monthsOf(r.start,r.end)||0)}${r.state=='now'?' · עכשיו':''}${r.put?' · הוזז':''}${r.state=='now'&&r.due&&r.due<t0?' · <span class="miss">באיחור</span>':''}</span><button type="button" class="lnk ad" data-ad="${i}" title="הוספת תת-שלב" aria-label="הוספת תת-שלב ל${esc(r.s)}">+ תת-שלב</button>`,p?bar('s'+i,p[0],p[1],r.state,r.s,r.state=='done'):'')
