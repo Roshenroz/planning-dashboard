@@ -90,10 +90,16 @@ const go=p=>{st={...ST0,...p};location.hash='fams'},openF=(id,t)=>{goTab=t;locat
 const need=f=>[late(f)&&['באיחור של '+days(late(f)),'sched'],f.exec&&f.exec<iso().slice(0,7)&&['עבר מועד היציאה לביצוע','sched'],costOf(f).tags.includes('חריגה בתכנון')&&['חריגה בתקציב התכנון','budget']].filter(Boolean);
 /* a ring of parts of a whole (D-022): [words, count, colour, light text on it?, data attribute]. The list beside it says the same in words and is what the keyboard reaches */
 const pie=(k,h,big,sub,l)=>{const all=l.reduce((a,x)=>a+x[1],0)||1,R=70,C=2*Math.PI*R,used=l.filter(x=>x[1]),gap=used.length>1?2:0;let at=0;
- const arcs=used.map(([t,n,c,w,d])=>{const len=n/all*C,mid=(at+len/2)/R-Math.PI/2,o=at;at+=len;return `<g ${d}><title>${esc(t)}: ${n}</title><circle cx="100" cy="100" r="${R}" fill="none" stroke="${c}" stroke-width="44" stroke-dasharray="${len-gap} ${C-len+gap}" stroke-dashoffset="${-o}" transform="rotate(-90 100 100)"/><text x="${(100+R*Math.cos(mid)).toFixed(1)}" y="${(100+R*Math.sin(mid)).toFixed(1)}" fill="${w?'#FFFFFF':'#262E40'}">${n}</text></g>`}).join('');
- return `<section class="hb pie" id="h-${k}"><h2>${h}</h2><div class="pb"><div class="pr"><svg viewBox="0 0 200 200" aria-hidden="true">${arcs}</svg><div><b>${big}</b>${sub}</div></div><ul>${l.map(([t,n,c,,d])=>`<li><button type="button" ${d} class="${n?'':'z'}"><i style="background:${c}"></i><span>${esc(t)}</span><b>${n}</b></button></li>`).join('')}</ul></div></section>`};
+ const arcs=used.map(([t,n,c,w,d])=>{const len=n/all*C,mid=(at+len/2)/R-Math.PI/2,o=at;at+=len;return `<g ${d} data-tip="${esc(t)}"><circle cx="100" cy="100" r="${R}" fill="none" stroke="${c}" stroke-width="44" stroke-dasharray="${len-gap} ${C-len+gap}" stroke-dashoffset="${-o}" transform="rotate(-90 100 100)"/><text x="${(100+R*Math.cos(mid)).toFixed(1)}" y="${(100+R*Math.sin(mid)).toFixed(1)}" fill="${w?'#FFFFFF':'#262E40'}">${n}</text></g>`}).join('');
+ return `<section class="hb pie" id="h-${k}"><h2>${h}</h2><div class="pb"><div class="pr"><svg viewBox="0 0 200 200" aria-hidden="true">${arcs}</svg><div><b>${big}</b>${sub}</div></div><ul>${l.map(([t,n,c,,d])=>`<li><button type="button" ${d} data-tip="${esc(t)}" class="${n?'':'z'}"><i style="background:${c}"></i><span>${esc(t)}</span><b>${n}</b></button></li>`).join('')}</ul></div></section>`};
 /* the stages go from light to dark as the project moves on; red is only for what waits for the office */
 const SHADE=['#D3DAE6','#B4BFD2','#94A3BD','#7086A8','#566A8C','#3D4C69','#262E40'],WCOL={'משרד':['#9C4E3F',1],'לקוח':['#262E40',1],'יועץ':['#7086A8',1],'ועדה':['#B8C2D3',0],'':['#E0D3C1',0]};
+/* who is in the slice: shown while the mouse (or the keyboard) is on it. who(element) gives the families */
+function tips(who){const tp=$('tip'),hide=()=>tp.hidden=true;hide();
+ app.querySelectorAll('.pie [data-tip]').forEach(el=>{const show=(x,y)=>{const l=who(el);tp.innerHTML=`<b>${esc(el.dataset.tip)} (${l.length})</b>${l.length?`<ul>${l.map(f=>`<li>${esc(f.name)}</li>`).join('')}</ul>`:'<div>אין כרגע משפחות</div>'}`;tp.classList.toggle('two',l.length>10);tp.hidden=false;
+   const w=tp.offsetWidth,h=tp.offsetHeight;tp.style.left=Math.max(8,Math.min(x+w+24>innerWidth?x-w-14:x+16,innerWidth-w-8))+'px';tp.style.top=Math.max(8,Math.min(y+14,innerHeight-h-8))+'px'};
+  el.onpointermove=e=>{if(e.pointerType!='touch')show(e.clientX,e.clientY)};el.onpointerleave=el.onblur=hide;el.onfocus=()=>{if(el.matches(':focus-visible')){const b=el.getBoundingClientRect();show(b.left,b.bottom-8)}}})}
+addEventListener('scroll',()=>$('tip').hidden=true);
 function home(){const fs=[...D.fams].sort((a,b)=>by1(a.name,b.name)),MAX=5,m0=iso().slice(0,7);
  const line=(f,t,x)=>`<li><button type="button" data-id="${esc(f.id)}" data-go="${t}"><b>${esc(f.name)}</b><span>${x}</span></button></li>`,
   box=(k,h,l,no,all)=>`<section class="hb" id="h-${k}"><h2>${h}</h2>${l.length?`<ul>${l.slice(0,MAX).join('')}</ul>`:`<p class="sub">${no}</p>`}${all&&l.length?`<button type="button" class="lnk" data-all="${k}">${k=='exec'?'לכל המשפחות לפי הצפי':l.length>MAX?`לכל הרשימה (${l.length})`:'לפירוט ברשימת המשפחות'}</button>`:''}</section>`,
@@ -105,6 +111,7 @@ function home(){const fs=[...D.fams].sort((a,b)=>by1(a.name,b.name)),MAX=5,m0=is
  <div class="nums">${['soon','old','owe'].map(k=>`<button type="button" data-f="${k}"><b>${fs.filter(F[k][1]).length}</b>${F[k][0]}</button>`).join('')}</div>
  <div class="eco" id="eco">${eco(D.fams,'חתך כלכלי, כל הפרויקטים')}</div>
  <div class="hbs p3">${box('need','דורש טיפול',nd.map(([f,n])=>line(f,n[0][1],n.map(x=>x[0]).join(', '))),'אין איחורים או חריגות.',1)}${box('soon','פגישות בשבועיים הקרובים',mt.map(f=>line(f,'status',meet(f))),'אין פגישות בשבועיים הקרובים.',1)}${box('exec','הקרובות ליציאה לביצוע',ex.map(f=>line(f,'sched',execT(f))),'עוד לא נקבע צפי.',1)}</div>${payAge()}`;
+ tips(el=>{const d=el.dataset;return fs.filter(f=>d.s!=null?f.stage===+d.s:d.w0!=null?(f.wait||'')===d.w0:f.stage==null)});
  const on=(q,fn)=>app.querySelectorAll(q).forEach(b=>b.onclick=()=>fn(b.dataset));
  on('[data-f]',d=>go({f:d.f}));on('[data-s]',d=>go({s:+d.s}));on('[data-oth]',()=>go({cf:{stage:[...new Set(oth.map(stage))]}}));on('[data-go]',d=>openF(d.id,d.go));on('[data-w0]',d=>go(d.w0?{wait:d.w0}:{cf:{wait:['חסר']}}));
  on('[data-all]',d=>go({need:{mark:'need'},soon:{f:'soon'},exec:{sort:'exec'}}[d.all]));$('ecob').onclick=()=>location.hash='costs'}
@@ -572,7 +579,7 @@ function fam(f){
 const chg=(f,patch)=>({id:f.id,base:Object.fromEntries(Object.keys(patch).map(k=>[k,val(f,k)])),patch});
 function leave(){if(flush?.())return true;if(editing&&!confirm('יש עריכה פתוחה שלא נשמרה. לצאת בלי לשמור?'))return false;editing=false;flush=null;return true}
 let cur='';
-function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab=goTab||'status';sub=0;cur=h}goTab='';if($('cm').matches(':popover-open')&&!keep)$('cm').hidePopover();h==='approvals'?approvals():h==='costs'?costs():h==='fams'?famsL():f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
+function route(keep){const h=decodeURIComponent(location.hash.slice(1)),f=D.fams.find(x=>x.id==h);if(h!==cur){tab=goTab||'status';sub=0;cur=h}goTab='';$('tip').hidden=true;if($('cm').matches(':popover-open')&&!keep)$('cm').hidePopover();h==='approvals'?approvals():h==='costs'?costs():h==='fams'?famsL():f?fam(f):home();if(!keep)scrollTo(0,0);nav()}
 // The browser's own Back leaves an open edit too: ask first, and on "no" stay on the same screen
 addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({n:depth()+1},'','#'+encodeURIComponent(cur));return nav()}
  if(history.state?.n==null)history.replaceState({n:pos+1},'');route()});
