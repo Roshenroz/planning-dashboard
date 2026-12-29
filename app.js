@@ -554,11 +554,13 @@ addEventListener('hashchange',()=>{if(!D)return;if(!leave()){history.pushState({
 let pos=0;const depth=()=>history.state?.n??0;
 $('cst').onclick=()=>{if(cur!=='costs')location.hash='costs'};
 $('apr').onclick=()=>{if(cur!=='approvals')location.hash='approvals'};
-function nav(){badge();pos=depth();$('home').disabled=$('cst').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
+function nav(){badge();pos=depth();$('home').disabled=$('cst').disabled=$('export').disabled=!D;$('back').disabled=!D||(!pos&&!cur)}
 $('home').onclick=$('ttl').onclick=()=>{if(!D||!leave())return;st={...ST0};cur?location.hash='':route()};
 $('back').onclick=()=>{if(!leave())return;pos?history.back():location.hash=''};
 $('refresh').onclick=async()=>{if(!D)return location.reload();if(!leave())return;const b=$('refresh');b.disabled=true;b.classList.add('spin');
  try{await load();route(1);toast('הנתונים עודכנו')}catch(e){route(1);toast(e.message||'הרענון לא הצליח',1)}finally{b.disabled=false;b.classList.remove('spin')}};
+/* export to Excel or PDF, starting from what is open now */
+$('export').onclick=()=>XP.open({title:'תכנון ביצוע',first:cur==='costs'?'costs':'fams',asof:$('asof').textContent,warn:'יש בקובץ פרטים של משפחות.',sets:exportSets(D)});
 let ask=null;const installed=()=>['standalone','minimal-ui'].some(m=>matchMedia(`(display-mode:${m})`).matches);
 const PIN='כדי שהאייקון יישאר בשורת המשימות: כשהדשבורד פתוח, לחיצה ימנית על האייקון שלו בשורת המשימות ואז "הצמד לשורת המשימות".';
 function tell(h){$('dlgt').innerHTML=h;$('dlg').showModal()}
