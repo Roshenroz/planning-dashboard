@@ -45,7 +45,7 @@ function graphStore(C,token){
 /* ---------- the documents of a family (D-016): its existing folder in SharePoint, with the signed-in person's own permissions ----------
    A place is [item id, path under it]. Nothing here deletes, moves or overwrites: a file whose name exists gets a number. */
 const PLAN_DIR='תכנון ביצוע',QUOTES=PLAN_DIR+'/הצעות מחיר';
-const DOCS=[['יועצים',QUOTES+'/יועצים'],['הסכם','הסכם לקוח'],['אדריכלות ועיצוב',QUOTES+'/אדריכלות ועיצוב'],['מדידות',QUOTES+'/מודד'],['ספקים',QUOTES+'/ספקים']];
+const DOCS=[['יועצים',QUOTES+'/יועצים'],['הסכם','הסכם לקוח'],['אדריכלות ועיצוב',QUOTES+'/אדריכלות ועיצוב'],['מדידות',QUOTES+'/מודד'],['ספקים',QUOTES+'/ספקים'],['חשבוניות',PLAN_DIR+'/חשבוניות']];
 const badName=n=>!n||/["*:<>?\/\\|]/.test(n)||/^~\$|^\.|\.$|_vti_/.test(n)||n.length>120;
 function docsApi(C,token,CHUNK=9830400){
   const G=`https://graph.microsoft.com/v1.0/drives/${C.driveId}`,SEL='$select=id,name,size,file,folder,webUrl,lastModifiedDateTime,lastModifiedBy';
@@ -58,10 +58,10 @@ function docsApi(C,token,CHUNK=9830400){
   return {list,soft,
     /* the address of exactly this folder; empty when it was not opened yet */
     where:p=>call(at(p)+'?$select=id,webUrl').then(x=>x.webUrl,e=>{if(e.status===404)return '';throw e}),
-    /* the five fixed folders, and every other folder that people opened next to them */
+    /* the six fixed folders, and every other folder that people opened next to them */
     async folders(dir){const [me,top,plan,quo]=await Promise.all([call(at([dir])+'?$select=id,webUrl'),list([dir]),soft([dir,PLAN_DIR]),soft([dir,QUOTES])]);
-      const has={'הסכם לקוח':top.find(x=>x.folder&&x.name==='הסכם לקוח')};for(const x of quo)has[QUOTES+'/'+x.name]=x;
-      const own=plan.filter(x=>x.folder&&x.name!=='הצעות מחיר').concat(quo.filter(x=>x.folder&&!DOCS.some(d=>d[1]===QUOTES+'/'+x.name)));
+      const has={'הסכם לקוח':top.find(x=>x.folder&&x.name==='הסכם לקוח')};for(const x of quo)has[QUOTES+'/'+x.name]=x;has[PLAN_DIR+'/חשבוניות']=plan.find(x=>x.folder&&x.name==='חשבוניות');
+      const own=plan.filter(x=>x.folder&&x.name!=='הצעות מחיר'&&x.name!=='חשבוניות').concat(quo.filter(x=>x.folder&&!DOCS.some(d=>d[1]===QUOTES+'/'+x.name)));
       return {url:me.webUrl,all:DOCS.map(([name,path])=>({name,at:has[path]?[has[path].id,'']:[dir,path],n:has[path]?.folder?.childCount||0})).concat(own.map(x=>({name:x.name,at:[x.id,''],n:x.folder.childCount,own:true})))}},
     async mkdir(dir,name){try{return await mk([dir,PLAN_DIR],name)}catch(e){if(e.status!==404)throw e;await mk([dir,''],PLAN_DIR);return mk([dir,PLAN_DIR],name)}},
     rename:(id,name)=>call(at([id]),{method:'PATCH',body:JSON.stringify({name})}),

@@ -22,9 +22,10 @@ function fullDates(root){
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);while(w.nextNode())fix(w.currentNode)}
 new MutationObserver(l=>{for(const m of l)for(const n of m.addedNodes)fullDates(n)}).observe(document.body,{childList:true,subtree:true});
 const dmy=s=>s?s.split('-').reverse().join('/'):'';
-/* An invoice number: a link to its PDF in Odoo when there is one. Through Odoo's sign-in page, which passes on at once whoever is signed in (the bare file address answers "not found" to the others). */
-const invNo=p=>{const t=`<bdi dir="ltr">${esc(p.no)}</bdi>`,u=D.pay?.odoo;
- return Number.isInteger(p.file)&&/^https:\/\/[\w.-]+$/.test(u||'')?`<a class="inv" href="${u}/web/login?redirect=${encodeURIComponent(`/web/content/${p.file}?download=false`)}" target="_blank" rel="noopener noreferrer" title="פתיחת קובץ החשבונית">${t}</a>`:t};
+/* An invoice number: a link to its copy in the project's folder (D-024); until there is one, to the PDF in Odoo. Through Odoo's sign-in page, which passes on at once whoever is signed in (the bare file address answers "not found" to the others). */
+const invNo=p=>{const t=`<bdi dir="ltr">${esc(p.no)}</bdi>`,u=D.pay?.odoo,c=p.copy?.[1];
+ if(/^https:\/\/[\w-]+\.sharepoint\.com\//.test(c||''))return `<a class="inv" href="${esc(c)}" target="_blank" rel="noopener noreferrer" title="פתיחת קובץ החשבונית">${t}</a>`;
+ return Number.isInteger(p.file)&&/^https:\/\/[\w.-]+$/.test(u||'')?`<a class="inv" href="${u}/web/login?redirect=${encodeURIComponent(`/web/content/${p.file}?download=false`)}" target="_blank" rel="noopener noreferrer" title="פתיחת קובץ החשבונית באודו (צריך כניסה לאודו)">${t}</a>`:t};
 const payAge=()=>!D.pay?'<p>החשבוניות עוד לא נקראו מאודו.</p>':(Date.now()-dt(D.pay.at))/36e5>60?`<p class="miss">החשבוניות לא עודכנו מאודו מאז ${dm(D.pay.at)}. ייתכן שחסרים תשלומים.</p>`:'';
 F.owe=['עם חשבונית פתוחה',owes];
 const ST0={f:'all',s:null,q:'',wait:'',pro:'',exec:'',mark:'',sort:'',cf:{}};let st={...ST0};
@@ -388,7 +389,7 @@ function payT(f){
  <tfoot><tr><td colspan="2">שולם עד היום</td><td class="n">${nis(paid)}</td><td></td></tr>${open?`<tr><td colspan="2">פתוח לתשלום${part?' (לכל היותר)':''}</td><td class="n miss">${nis(open)}</td><td></td></tr>`:''}</tfoot></table></div>`
   :D.pay?(D.pay.noproj.includes(f.id)?`<p>באודו אין פרויקט עם המספר ${esc(f.id)}, ולכן אי אפשר לשייך אליו חשבוניות.</p>`:D.pay.fams[f.id]?'<p>אין חשבוניות לפרויקט הזה באודו.</p>':'<p>משפחה חדשה. החשבוניות ייקראו מאודו בעדכון הבא.</p>'):'')
   +(un.length?`<h3 class="gap">לבדיקה: חשבוניות של הלקוח שלא שויכו לפרויקט באודו</h3><ul>${un.map(c=>`<li>${dmy(c.date)} · ${c.what.map(esc).join(', ')} · ${nis(c.total)} · ${invNo(c)}</li>`).join('')}</ul>`:'')
-  +'<p class="sub">מתעדכן לבד מאודו. הסכומים כוללים מע"מ. לחיצה על מספר חשבונית פותחת את הקובץ, למי שיש לו כניסה לאודו. תיקון חשבונית עושים באודו.</p>';
+  +'<p class="sub">מתעדכן לבד מאודו. הסכומים כוללים מע"מ. לחיצה על מספר חשבונית פותחת את הקובץ, מתיקיית "חשבוניות" של הפרויקט. תיקון חשבונית עושים באודו.</p>';
 }
 /* a small copy button next to a phone, a mail or an address. .cl keeps the two on one row: a long text wraps beside the button, the button never drops below it */
 const cp=(t,w)=>`<button type="button" class="cpy" data-cp="${esc(t)}" data-w="${w}" title="העתקת ה${w}" aria-label="העתקת ה${w}: ${esc(t)}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg></button>`;
