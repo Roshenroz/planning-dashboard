@@ -22,6 +22,9 @@ function fullDates(root){
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);while(w.nextNode())fix(w.currentNode)}
 new MutationObserver(l=>{for(const m of l)for(const n of m.addedNodes)fullDates(n)}).observe(document.body,{childList:true,subtree:true});
 const dmy=s=>s?s.split('-').reverse().join('/'):'';
+/* An invoice number: a link to its PDF in Odoo when there is one. Through Odoo's sign-in page, which passes on at once whoever is signed in (the bare file address answers "not found" to the others). */
+const invNo=p=>{const t=`<bdi dir="ltr">${esc(p.no)}</bdi>`,u=D.pay?.odoo;
+ return Number.isInteger(p.file)&&/^https:\/\/[\w.-]+$/.test(u||'')?`<a class="inv" href="${u}/web/login?redirect=${encodeURIComponent(`/web/content/${p.file}?download=false`)}" target="_blank" rel="noopener noreferrer" title="פתיחת קובץ החשבונית">${t}</a>`:t};
 const payAge=()=>!D.pay?'<p>החשבוניות עוד לא נקראו מאודו.</p>':(Date.now()-dt(D.pay.at))/36e5>60?`<p class="miss">החשבוניות לא עודכנו מאודו מאז ${dm(D.pay.at)}. ייתכן שחסרים תשלומים.</p>`:'';
 F.owe=['עם חשבונית פתוחה',owes];
 const ST0={f:'all',s:null,q:'',wait:'',pro:'',exec:'',mark:'',sort:'',cf:{}};let st={...ST0};
@@ -126,7 +129,7 @@ function famsL(){
  $('q').oninput=()=>{st.q=$('q').value;list()};$('clr').onclick=()=>{st={...ST0};$('q').value='';list()};app.querySelectorAll('[data-fl]').forEach(x=>x.onchange=()=>{st[x.dataset.fl]=x.dataset.fl=='s'?(x.value===''?null:+x.value):x.value;list()});$('add').onclick=addForm;colWire(HCOL,()=>st,list);list();
 }
 function chk(){const p=D.pay;if(!p)return '';const nm=i=>esc(D.fams.find(f=>f.id==i)?.name||i),n=p.check.length+p.noproj.length;
- return n?`<details class="chk"><summary>לבדיקה באודו (${n})</summary><ul>${p.check.map(c=>`<li>${c.ids.map(nm).join(', ')}: חשבונית <bdi dir="ltr">${esc(c.no)}</bdi>, ${nis(c.total)}, לא משויכת לפרויקט</li>`).join('')}${p.noproj.map(i=>`<li>${nm(i)}: אין באודו פרויקט עם המספר ${esc(i)}</li>`).join('')}</ul></details>`:''}
+ return n?`<details class="chk"><summary>לבדיקה באודו (${n})</summary><ul>${p.check.map(c=>`<li>${c.ids.map(nm).join(', ')}: חשבונית ${invNo(c)}, ${nis(c.total)}, לא משויכת לפרויקט</li>`).join('')}${p.noproj.map(i=>`<li>${nm(i)}: אין באודו פרויקט עם המספר ${esc(i)}</li>`).join('')}</ul></details>`:''}
 const FLT=()=>[['s','שלב',S.map((x,i)=>[i,x])],['wait','אצל מי',WAIT.map(w=>[w,w])],['pro','איש מקצוע',[...new Set(D.fams.flatMap(f=>f.cons.map(c=>proN(c.name))).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he')).map(n=>[n,n])],
  ['exec','צפי יציאה לביצוע',[['3','עד 3 חודשים'],['6','עד חצי שנה'],['12','עד שנה'],['x','מעל שנה'],['no','לא נקבע']]],['mark','סימון',[['need','דורש טיפול'],['verify','שלב לאימות'],['late','באיחור'],['sugg','מחכה לאישור']]]];
 const execM=f=>f.exec||fc(f)?.end.slice(0,7)||'';
@@ -381,11 +384,11 @@ function wireSugg(){app.querySelectorAll('[data-s1]').forEach(el=>{const s=D.sug
 function payT(f){
  const l=pays(f),un=(D.pay?.check||[]).filter(c=>c.ids.includes(f.id)),part=l.some(p=>isOpen(p)&&p.left==null);
  const open=openOf(f),paid=paidOf(f);
- return payAge()+(l.length?`<div class="scr"><table class="pay"><thead><tr><th>תאריך</th><th>עבור</th><th>סכום</th><th>מצב</th></tr></thead><tbody>${l.map(p=>`<tr><td>${dmy(p.date)}</td><td>${p.what.map(esc).join('<br>')}<div class="sub"><bdi dir="ltr">${esc(p.no)}</bdi></div></td><td class="n">${nis(p.total)}</td><td>${isOpen(p)?`<span class="tag r">${esc(p.state)}</span>${p.state=='שולמה חלקית'&&p.left!=null?`<div class="sub">נשאר ${nis(p.left)}</div>`:''}`:esc(p.state)}</td></tr>`).join('')}</tbody>
+ return payAge()+(l.length?`<div class="scr"><table class="pay"><thead><tr><th>תאריך</th><th>עבור</th><th>סכום</th><th>מצב</th></tr></thead><tbody>${l.map(p=>`<tr><td>${dmy(p.date)}</td><td>${p.what.map(esc).join('<br>')}<div class="sub">${invNo(p)}</div></td><td class="n">${nis(p.total)}</td><td>${isOpen(p)?`<span class="tag r">${esc(p.state)}</span>${p.state=='שולמה חלקית'&&p.left!=null?`<div class="sub">נשאר ${nis(p.left)}</div>`:''}`:esc(p.state)}</td></tr>`).join('')}</tbody>
  <tfoot><tr><td colspan="2">שולם עד היום</td><td class="n">${nis(paid)}</td><td></td></tr>${open?`<tr><td colspan="2">פתוח לתשלום${part?' (לכל היותר)':''}</td><td class="n miss">${nis(open)}</td><td></td></tr>`:''}</tfoot></table></div>`
   :D.pay?(D.pay.noproj.includes(f.id)?`<p>באודו אין פרויקט עם המספר ${esc(f.id)}, ולכן אי אפשר לשייך אליו חשבוניות.</p>`:D.pay.fams[f.id]?'<p>אין חשבוניות לפרויקט הזה באודו.</p>':'<p>משפחה חדשה. החשבוניות ייקראו מאודו בעדכון הבא.</p>'):'')
-  +(un.length?`<h3 class="gap">לבדיקה: חשבוניות של הלקוח שלא שויכו לפרויקט באודו</h3><ul>${un.map(c=>`<li>${dmy(c.date)} · ${c.what.map(esc).join(', ')} · ${nis(c.total)} · <bdi dir="ltr">${esc(c.no)}</bdi></li>`).join('')}</ul>`:'')
-  +'<p class="sub">מתעדכן לבד מאודו. הסכומים כוללים מע"מ. תיקון חשבונית עושים באודו.</p>';
+  +(un.length?`<h3 class="gap">לבדיקה: חשבוניות של הלקוח שלא שויכו לפרויקט באודו</h3><ul>${un.map(c=>`<li>${dmy(c.date)} · ${c.what.map(esc).join(', ')} · ${nis(c.total)} · ${invNo(c)}</li>`).join('')}</ul>`:'')
+  +'<p class="sub">מתעדכן לבד מאודו. הסכומים כוללים מע"מ. לחיצה על מספר חשבונית פותחת את הקובץ, למי שיש לו כניסה לאודו. תיקון חשבונית עושים באודו.</p>';
 }
 /* a small copy button next to a phone, a mail or an address. .cl keeps the two on one row: a long text wraps beside the button, the button never drops below it */
 const cp=(t,w)=>`<button type="button" class="cpy" data-cp="${esc(t)}" data-w="${w}" title="העתקת ה${w}" aria-label="העתקת ה${w}: ${esc(t)}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg></button>`;
